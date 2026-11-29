@@ -14,6 +14,8 @@ return [
 
     'max_string_length' => (int) env('ELOQUENT_MCP_MAX_STRING_LENGTH', 1000),
 
+    'log_channel' => env('ELOQUENT_MCP_LOG_CHANNEL'),
+
     'models' => [],
 
 ];

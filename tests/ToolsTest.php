@@ -4,8 +4,12 @@ namespace SabiraKhan\EloquentMcp\Tests;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Laravel\Mcp\Facades\Mcp;
+use Monolog\Handler\TestHandler;
 use SabiraKhan\EloquentMcp\EloquentServer;
+use SabiraKhan\EloquentMcp\Events\ToolCalled;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Customer;
@@ -248,6 +252,68 @@ class ToolsTest extends TestCase
     {
         config(['eloquent-mcp.columns_default' => $value]);
         $this->app->forgetInstance(ModelRegistry::class);
+    }
+
+    public function test_every_tool_call_dispatches_an_audit_event_without_row_data(): void
+    {
+        Event::fake([ToolCalled::class]);
+
+        $arguments = ['model' => 'Order', 'columns' => ['id', 'status'], 'where' => [['column' => 'status', 'value' => 'paid']]];
+
+        EloquentServer::tool(QueryModel::class, $arguments)->assertOk();
+        EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'group_by' => 'status'])->assertOk();
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'limit' => 'ten'])->assertHasErrors();
+        EloquentServer::tool(DescribeModel::class, ['model' => 'Nope'])->assertHasErrors();
+
+        $events = Event::dispatched(ToolCalled::class)->map(fn (array $call) => $call[0])->values();
+
+        $this->assertCount(4, $events);
+
+        $this->assertSame('query-model', $events[0]->tool);
+        $this->assertSame('Order', $events[0]->model);
+        $this->assertSame($arguments, $events[0]->arguments);
+        $this->assertSame(3, $events[0]->rowCount);
+        $this->assertFalse($events[0]->errored);
+        $this->assertGreaterThanOrEqual(0, $events[0]->durationMs);
+        $this->assertSame(['tool', 'model', 'arguments', 'row_count', 'duration_ms', 'errored'], array_keys($events[0]->toArray()));
+        $this->assertStringNotContainsString('120.50', json_encode($events[0]->toArray()));
+
+        $this->assertSame('aggregate-model', $events[1]->tool);
+        $this->assertSame(3, $events[1]->rowCount);
+
+        $this->assertTrue($events[2]->errored);
+        $this->assertNull($events[2]->rowCount);
+
+        $this->assertSame('describe-model', $events[3]->tool);
+        $this->assertTrue($events[3]->errored);
+    }
+
+    public function test_tool_calls_are_logged_when_a_log_channel_is_set(): void
+    {
+        config([
+            'logging.channels.mcp-audit' => ['driver' => 'monolog', 'handler' => TestHandler::class],
+            'eloquent-mcp.log_channel' => 'mcp-audit',
+        ]);
+
+        EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'function' => 'sum', 'column' => 'total'])->assertOk();
+
+        $records = Log::channel('mcp-audit')->getLogger()->getHandlers()[0]->getRecords();
+
+        $this->assertCount(1, $records);
+        $this->assertSame('eloquent-mcp aggregate-model', $records[0]['message']);
+        $this->assertSame('Order', $records[0]['context']['model']);
+        $this->assertSame(['model' => 'Order', 'function' => 'sum', 'column' => 'total'], $records[0]['context']['arguments']);
+        $this->assertSame(1, $records[0]['context']['row_count']);
+        $this->assertFalse($records[0]['context']['errored']);
+    }
+
+    public function test_nothing_is_logged_without_a_log_channel(): void
+    {
+        config(['logging.channels.mcp-audit' => ['driver' => 'monolog', 'handler' => TestHandler::class]]);
+
+        EloquentServer::tool(ListModels::class, [])->assertOk();
+
+        $this->assertSame([], Log::channel('mcp-audit')->getLogger()->getHandlers()[0]->getRecords());
     }
 
     public function test_aggregates_reject_hidden_columns(): void
