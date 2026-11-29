@@ -99,10 +99,10 @@ class AggregateModel extends Tool
         ];
     }
 
-    private function number(mixed $value): int|float|null
+    private function number(mixed $value): int|float|string|null
     {
-        if ($value === null) {
-            return null;
+        if ($value === null || ! is_numeric($value)) {
+            return $value;
         }
 
         return is_numeric($value) && (string) (int) $value === (string) $value ? (int) $value : (float) $value;
