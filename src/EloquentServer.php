@@ -16,6 +16,12 @@ use SabiraKhan\EloquentMcp\Tools\QueryModel;
 #[Instructions('Read-only access to this Laravel application\'s data through its Eloquent models. Start with list-models, use describe-model to learn columns and relations, prefer aggregate-model for totals and counts, and use query-model to read rows.')]
 class EloquentServer extends Server
 {
+    protected array $capabilities = [
+        self::CAPABILITY_TOOLS => [
+            'listChanged' => false,
+        ],
+    ];
+
     protected array $tools = [
         ListModels::class,
         DescribeModel::class,
