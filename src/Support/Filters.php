@@ -12,6 +12,10 @@ class Filters
     public static function apply(Builder $query, ExposedModel $model, array $filters): Builder
     {
         foreach ($filters as $filter) {
+            if (! is_array($filter)) {
+                throw new InvalidArgumentException('Each filter must be an object with a column.');
+            }
+
             $column = $filter['column'] ?? null;
             $operator = $filter['operator'] ?? '=';
             $value = $filter['value'] ?? null;

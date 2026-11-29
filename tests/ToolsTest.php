@@ -2,8 +2,11 @@
 
 namespace SabiraKhan\EloquentMcp\Tests;
 
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Facades\Mcp;
 use SabiraKhan\EloquentMcp\EloquentServer;
+use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Customer;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Order;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Secret;
@@ -18,7 +21,7 @@ class ToolsTest extends TestCase
     {
         parent::setUp();
 
-        $amna = Customer::create(['name' => 'Amna', 'email' => 'amna@example.com', 'password' => 'hashed-1']);
+        $amna = Customer::create(['name' => 'Amna', 'email' => 'amna@example.com', 'password' => 'hashed-1', 'phone' => '+965 5555 0101']);
         $omar = Customer::create(['name' => 'Omar', 'email' => 'omar@example.com', 'password' => 'hashed-2']);
 
         $amna->orders()->create(['status' => 'paid', 'total' => 120.5, 'card_token' => 'tok_1', 'internal_ref' => 'r1', 'meta' => ['channel' => 'web']]);
@@ -185,5 +188,48 @@ class ToolsTest extends TestCase
     {
         EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'function' => 'max', 'column' => 'card_token'])
             ->assertHasErrors(['Unknown column [card_token] on Order.']);
+    }
+
+    public function test_encrypted_columns_are_not_exposed_unless_listed(): void
+    {
+        EloquentServer::tool(QueryModel::class, ['model' => 'Customer'])
+            ->assertOk()
+            ->assertDontSee('+965 5555 0101');
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Customer', 'columns' => ['phone']])
+            ->assertHasErrors(['Unknown column [phone] on Customer.']);
+    }
+
+    public function test_reads_run_in_a_read_only_transaction(): void
+    {
+        $connection = DB::connection();
+
+        try {
+            ReadOnlyTransaction::run($connection, fn () => $connection->table('customers')->delete());
+            $this->fail('The write was not blocked.');
+        } catch (QueryException $e) {
+            $this->assertStringContainsString('readonly', $e->getMessage());
+        }
+
+        $this->assertSame(2, $connection->table('customers')->count());
+        $this->assertSame(0, $connection->transactionLevel());
+
+        $connection->table('customers')->where('name', 'Omar')->update(['name' => 'Omar K']);
+        $this->assertSame(1, $connection->table('customers')->where('name', 'Omar K')->count());
+    }
+
+    public function test_wrongly_typed_arguments_get_clear_errors(): void
+    {
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'where' => 'status = paid'])
+            ->assertHasErrors(['The where argument must be an array.']);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'columns' => 'status'])
+            ->assertHasErrors(['The columns argument must be an array.']);
+
+        EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'where' => ['status' => 'paid']])
+            ->assertHasErrors(['The where argument must be an array.']);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'where' => ['paid']])
+            ->assertHasErrors(['Each filter must be an object with a column.']);
     }
 }

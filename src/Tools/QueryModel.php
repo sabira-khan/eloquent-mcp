@@ -16,6 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use SabiraKhan\EloquentMcp\Support\ExposedModel;
 use SabiraKhan\EloquentMcp\Support\Filters;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
+use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
 
 #[Description('Read rows of an exposed model with filters, sorting, a row limit and optional relations. Model scopes such as soft deletes still apply, and hidden columns are never returned.')]
 #[IsReadOnly]
@@ -34,6 +35,12 @@ class QueryModel extends Tool
         $columns = $request->get('columns') ?: $model->columns();
         $relations = $request->get('with') ?: [];
         $relatedModels = [];
+
+        foreach (['columns' => $columns, 'with' => $relations, 'where' => $request->get('where') ?: []] as $name => $value) {
+            if (! is_array($value) || ! array_is_list($value)) {
+                return Response::error("The {$name} argument must be an array.");
+            }
+        }
 
         try {
             foreach ($columns as $column) {
@@ -55,7 +62,8 @@ class QueryModel extends Tool
                 $relatedModels[$name] = $related;
             }
 
-            $rows = $query->with($eager)->limit($limit + 1)->get();
+            $query->with($eager)->limit($limit + 1);
+            $rows = ReadOnlyTransaction::run($query->getConnection(), fn () => $query->get());
         } catch (InvalidArgumentException $e) {
             return Response::error($e->getMessage());
         }

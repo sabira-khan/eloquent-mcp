@@ -11,6 +11,8 @@ class Customer extends Model
 
     protected $hidden = ['password'];
 
+    protected $casts = ['phone' => 'encrypted'];
+
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
