@@ -12,7 +12,7 @@ Giving an agent database credentials means it can read every table and run any q
 
 - **Opt in per model.** Only models listed in the config are visible.
 - **Hidden stays hidden.** `$hidden` attributes such as passwords and tokens are never returned, filtered on or aggregated, even if you list them.
-- **Column allowlists.** Narrow each model to the columns you want to share.
+- **Deny by default.** A model without a `columns` list exposes only its primary key until you list the columns to share.
 - **Encrypted stays encrypted.** Columns with an `encrypted` or `AsEncrypted*` cast are left out unless you name them in the model's `columns` list.
 - **Scopes still apply.** Queries start from `newQuery()`, so soft deletes and other global scopes such as tenancy keep working.
 - **Read-only by construction.** Every query is built with the query builder. There is no raw SQL input and no write path, and all tools carry the MCP `readOnlyHint`. Reads also run inside a transaction that is rolled back, marked read-only on MySQL, MariaDB and PostgreSQL and run with `query_only` on SQLite, so the database itself rejects writes.
@@ -35,6 +35,7 @@ List the models to expose in `config/eloquent-mcp.php`:
 'models' => [
     App\Models\Customer::class => [
         'description' => 'People who have placed at least one order.',
+        'columns' => ['id', 'name', 'country', 'created_at'],
         'relations' => ['orders'],
     ],
     App\Models\Order::class => [
@@ -42,7 +43,9 @@ List the models to expose in `config/eloquent-mcp.php`:
         'columns' => ['id', 'customer_id', 'status', 'total', 'currency', 'created_at'],
         'relations' => ['customer', 'items'],
     ],
-    App\Models\OrderItem::class,
+    App\Models\OrderItem::class => [
+        'columns' => ['id', 'order_id', 'sku', 'quantity', 'price'],
+    ],
 ],
 ```
 
@@ -50,11 +53,12 @@ List the models to expose in `config/eloquent-mcp.php`:
 |---|---|---|
 | `handle` | `eloquent` | Name used with `mcp:start` |
 | `enabled` | `true` | Register the local server |
+| `columns_default` | `deny` | `deny` exposes only the primary key of a model without a `columns` list. `allow` exposes every column that is not hidden or encrypted |
 | `connection` | model default | Database connection to read from, e.g. a read replica |
 | `max_rows` | `50` | Maximum rows or groups per request |
 | `max_string_length` | `1000` | Longer strings are truncated |
 
-Per model, `columns` limits readable columns, `relations` lists relations the agent may load, `description` tells the agent what the model means, and `as` renames the model.
+Per model, `columns` lists the readable columns, `relations` lists relations the agent may load, `description` tells the agent what the model means, and `as` renames the model.
 
 For extra safety, point `connection` at a database user that only has `SELECT` rights.
 
