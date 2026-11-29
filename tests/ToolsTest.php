@@ -5,6 +5,7 @@ namespace SabiraKhan\EloquentMcp\Tests;
 use Laravel\Mcp\Facades\Mcp;
 use SabiraKhan\EloquentMcp\EloquentServer;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Customer;
+use SabiraKhan\EloquentMcp\Tests\Fixtures\Order;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Secret;
 use SabiraKhan\EloquentMcp\Tools\AggregateModel;
 use SabiraKhan\EloquentMcp\Tools\DescribeModel;
@@ -161,6 +162,23 @@ class ToolsTest extends TestCase
                 ['group' => 'pending', 'value' => 1],
                 ['group' => 'refunded', 'value' => 1],
             ]);
+    }
+
+    public function test_min_and_max_keep_text_and_date_values(): void
+    {
+        EloquentServer::tool(AggregateModel::class, ['model' => 'Customer', 'function' => 'min', 'column' => 'email'])
+            ->assertOk()
+            ->assertStructuredContentPath('value', 'amna@example.com');
+
+        EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'function' => 'max', 'column' => 'status', 'group_by' => 'customer_id'])
+            ->assertOk()
+            ->assertStructuredContentPath('groups.0.value', 'refunded');
+
+        $latest = Order::max('created_at');
+
+        EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'function' => 'max', 'column' => 'created_at'])
+            ->assertOk()
+            ->assertStructuredContentPath('value', $latest);
     }
 
     public function test_aggregates_reject_hidden_columns(): void
