@@ -24,10 +24,10 @@ class ToolsTest extends TestCase
         $amna = Customer::create(['name' => 'Amna', 'email' => 'amna@example.com', 'password' => 'hashed-1', 'phone' => '+965 5555 0101']);
         $omar = Customer::create(['name' => 'Omar', 'email' => 'omar@example.com', 'password' => 'hashed-2']);
 
-        $amna->orders()->create(['status' => 'paid', 'total' => 120.5, 'card_token' => 'tok_1', 'internal_ref' => 'r1', 'meta' => ['channel' => 'web']]);
-        $amna->orders()->create(['status' => 'paid', 'total' => 30, 'card_token' => 'tok_2']);
+        $amna->orders()->create(['status' => 'paid', 'total' => 120.5, 'card_token' => 'tok_1', 'internal_ref' => 'r1', 'fee' => '0.105', 'meta' => ['channel' => 'web']]);
+        $amna->orders()->create(['status' => 'paid', 'total' => 30, 'fee' => '0.2', 'card_token' => 'tok_2']);
         $amna->orders()->create(['status' => 'refunded', 'total' => 15]);
-        $omar->orders()->create(['status' => 'paid', 'total' => 200, 'notes' => str_repeat('x', 2000)]);
+        $omar->orders()->create(['status' => 'paid', 'total' => 200, 'fee' => '1234567.891', 'notes' => str_repeat('x', 2000)]);
         $omar->orders()->create(['status' => 'pending', 'total' => 9.99]);
         $omar->orders()->create(['status' => 'paid', 'total' => 999])->delete();
 
@@ -53,7 +53,7 @@ class ToolsTest extends TestCase
             ->assertStructuredContentPath('models.0.model', 'Customer')
             ->assertStructuredContentPath('models.0.columns', ['id', 'name', 'email', 'created_at', 'updated_at'])
             ->assertStructuredContentPath('models.0.relations', ['orders', 'secrets'])
-            ->assertStructuredContentPath('models.1.columns', ['id', 'customer_id', 'status', 'total', 'meta', 'notes', 'created_at'])
+            ->assertStructuredContentPath('models.1.columns', ['id', 'customer_id', 'status', 'total', 'fee', 'meta', 'notes', 'created_at'])
             ->assertDontSee(['password', 'card_token', 'internal_ref']);
     }
 
@@ -156,7 +156,7 @@ class ToolsTest extends TestCase
     {
         EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'function' => 'sum', 'column' => 'total', 'where' => [['column' => 'status', 'value' => 'paid']]])
             ->assertOk()
-            ->assertStructuredContentPath('value', 350.5);
+            ->assertStructuredContentPath('value', '350.50');
 
         EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'group_by' => 'status'])
             ->assertOk()
@@ -182,6 +182,30 @@ class ToolsTest extends TestCase
         EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'function' => 'max', 'column' => 'created_at'])
             ->assertOk()
             ->assertStructuredContentPath('value', $latest);
+    }
+
+    public function test_decimal_aggregates_keep_the_column_precision(): void
+    {
+        $paid = [['column' => 'status', 'value' => 'paid']];
+
+        foreach (['sum' => '1234568.196', 'avg' => '411522.732', 'min' => '0.105', 'max' => '1234567.891'] as $function => $expected) {
+            EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'function' => $function, 'column' => 'fee', 'where' => $paid])
+                ->assertOk()
+                ->assertStructuredContentPath('value', $expected);
+        }
+
+        EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'function' => 'sum', 'column' => 'fee', 'group_by' => 'customer_id'])
+            ->assertOk()
+            ->assertStructuredContentPath('groups.0.value', '1234567.891')
+            ->assertStructuredContentPath('groups.1.value', '0.305');
+
+        EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'function' => 'count', 'column' => 'fee'])
+            ->assertOk()
+            ->assertStructuredContentPath('value', 3);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'columns' => ['fee'], 'order_by' => 'id', 'limit' => 1])
+            ->assertOk()
+            ->assertStructuredContentPath('rows.0.fee', '0.105');
     }
 
     public function test_aggregates_reject_hidden_columns(): void

@@ -99,6 +99,23 @@ class ExposedModel
         ));
     }
 
+    public function decimalScale(string $column): ?int
+    {
+        $cast = $this->model()->getCasts()[$column] ?? null;
+
+        if (is_string($cast) && preg_match('/^decimal:(\d+)$/', $cast, $matches)) {
+            return (int) $matches[1];
+        }
+
+        $type = $this->schema()[$column]['type'] ?? '';
+
+        if (preg_match('/^(?:decimal|numeric)\(\d+,\s*(\d+)\)/i', $type, $matches)) {
+            return (int) $matches[1];
+        }
+
+        return null;
+    }
+
     public function hasColumn(string $column): bool
     {
         return in_array($column, $this->columns(), true);

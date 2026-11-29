@@ -3,6 +3,7 @@
 namespace SabiraKhan\EloquentMcp\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -55,10 +56,12 @@ class AggregateModel extends EloquentTool
             return Response::error($e->getMessage());
         }
 
+        $scale = $function === 'count' || $column === null ? null : $model->decimalScale($column);
+
         if ($groupBy === null) {
             $value = ReadOnlyTransaction::run($query->getConnection(), fn () => $function === 'count' ? $query->count($column ?? '*') : $query->{$function}($column));
 
-            return Response::structured(['model' => $model->key, 'function' => $function, 'column' => $column, 'value' => $this->number($value)]);
+            return Response::structured(['model' => $model->key, 'function' => $function, 'column' => $column, 'value' => $this->number($value, $scale)]);
         }
 
         $grammar = $query->getQuery()->getGrammar();
@@ -81,7 +84,7 @@ class AggregateModel extends EloquentTool
             'group_by' => $groupBy,
             'has_more' => $groups->count() > $registry->maxRows(),
             'groups' => $groups->take($registry->maxRows())
-                ->map(fn ($row) => ['group' => $row->{$groupBy}, 'value' => $this->number($row->aggregate)])
+                ->map(fn ($row) => ['group' => $row->{$groupBy}, 'value' => $this->number($row->aggregate, $scale)])
                 ->all(),
         ]);
     }
@@ -102,10 +105,18 @@ class AggregateModel extends EloquentTool
         ];
     }
 
-    private function number(mixed $value): int|float|string|null
+    private function number(mixed $value, ?int $scale = null): int|float|string|null
     {
         if ($value === null || ! is_numeric($value)) {
             return $value;
+        }
+
+        if ($scale !== null) {
+            $decimal = new class extends Model {};
+            $decimal->mergeCasts(['value' => "decimal:{$scale}"]);
+            $decimal->setRawAttributes(['value' => $value]);
+
+            return $decimal->getAttribute('value');
         }
 
         return is_numeric($value) && (string) (int) $value === (string) $value ? (int) $value : (float) $value;

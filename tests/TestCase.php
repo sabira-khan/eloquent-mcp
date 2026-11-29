@@ -28,7 +28,7 @@ abstract class TestCase extends Orchestra
                 'relations' => ['orders', 'secrets'],
             ],
             Order::class => [
-                'columns' => ['id', 'customer_id', 'status', 'total', 'meta', 'notes', 'card_token', 'created_at'],
+                'columns' => ['id', 'customer_id', 'status', 'total', 'fee', 'meta', 'notes', 'card_token', 'created_at'],
                 'relations' => ['customer'],
             ],
         ]);
@@ -50,6 +50,7 @@ abstract class TestCase extends Orchestra
             $table->foreignId('customer_id');
             $table->string('status');
             $table->decimal('total', 10, 2);
+            $table->decimal('fee', 13, 3)->nullable();
             $table->json('meta')->nullable();
             $table->text('notes')->nullable();
             $table->string('card_token')->nullable();
