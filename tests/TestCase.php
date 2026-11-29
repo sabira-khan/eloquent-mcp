@@ -20,6 +20,7 @@ abstract class TestCase extends Orchestra
     protected function defineEnvironment($app): void
     {
         $app['config']->set('database.default', 'testing');
+        $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
         $app['config']->set('eloquent-mcp.max_rows', 3);
         $app['config']->set('eloquent-mcp.models', [
             Customer::class => [
@@ -40,6 +41,7 @@ abstract class TestCase extends Orchestra
             $table->string('name');
             $table->string('email');
             $table->string('password');
+            $table->text('phone')->nullable();
             $table->timestamps();
         });
 

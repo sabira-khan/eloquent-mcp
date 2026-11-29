@@ -82,7 +82,21 @@ class ExposedModel
             $columns = array_values(array_intersect($columns, $model->getVisible()));
         }
 
-        return $this->columns = array_values(array_diff($columns, $model->getHidden()));
+        $columns = array_diff($columns, $model->getHidden());
+
+        if (! isset($this->options['columns'])) {
+            $columns = array_diff($columns, $this->encryptedColumns($model));
+        }
+
+        return $this->columns = array_values($columns);
+    }
+
+    private function encryptedColumns(Model $model): array
+    {
+        return array_keys(array_filter(
+            $model->getCasts(),
+            fn (mixed $cast) => is_string($cast) && (str_starts_with($cast, 'encrypted') || str_starts_with(class_basename(Str::before($cast, ':')), 'AsEncrypted')),
+        ));
     }
 
     public function hasColumn(string $column): bool

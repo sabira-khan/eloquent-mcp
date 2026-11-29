@@ -13,8 +13,9 @@ Giving an agent database credentials means it can read every table and run any q
 - **Opt in per model.** Only models listed in the config are visible.
 - **Hidden stays hidden.** `$hidden` attributes such as passwords and tokens are never returned, filtered on or aggregated, even if you list them.
 - **Column allowlists.** Narrow each model to the columns you want to share.
+- **Encrypted stays encrypted.** Columns with an `encrypted` or `AsEncrypted*` cast are left out unless you name them in the model's `columns` list.
 - **Scopes still apply.** Queries start from `newQuery()`, so soft deletes and other global scopes such as tenancy keep working.
-- **Read-only by construction.** Every query is built with the query builder. There is no raw SQL input and no write path, and all tools carry the MCP `readOnlyHint`.
+- **Read-only by construction.** Every query is built with the query builder. There is no raw SQL input and no write path, and all tools carry the MCP `readOnlyHint`. Reads also run inside a transaction that is rolled back, marked read-only on MySQL, MariaDB and PostgreSQL and run with `query_only` on SQLite, so the database itself rejects writes.
 - **Bounded output.** Rows are capped per request, long strings are truncated, and relations only resolve to other exposed models.
 
 ## Installation

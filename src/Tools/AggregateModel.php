@@ -13,6 +13,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use SabiraKhan\EloquentMcp\Support\Filters;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
+use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
 
 #[Description('Count, sum, average, min or max a column of an exposed model, optionally grouped by another column. Use this instead of reading many rows.')]
 #[IsReadOnly]
@@ -47,14 +48,20 @@ class AggregateModel extends Tool
             }
         }
 
+        $where = $request->get('where') ?: [];
+
+        if (! is_array($where) || ! array_is_list($where)) {
+            return Response::error('The where argument must be an array.');
+        }
+
         try {
-            $query = Filters::apply($model->query(), $model, $request->get('where') ?: []);
+            $query = Filters::apply($model->query(), $model, $where);
         } catch (InvalidArgumentException $e) {
             return Response::error($e->getMessage());
         }
 
         if ($groupBy === null) {
-            $value = $function === 'count' ? $query->count($column ?? '*') : $query->{$function}($column);
+            $value = ReadOnlyTransaction::run($query->getConnection(), fn () => $function === 'count' ? $query->count($column ?? '*') : $query->{$function}($column));
 
             return Response::structured(['model' => $model->key, 'function' => $function, 'column' => $column, 'value' => $this->number($value)]);
         }
@@ -62,14 +69,15 @@ class AggregateModel extends Tool
         $grammar = $query->getQuery()->getGrammar();
         $target = $column === null ? '*' : $grammar->wrap($column);
 
-        $groups = $query->toBase()
+        $base = $query->toBase()
             ->select($groupBy)
             ->selectRaw("{$function}({$target}) as aggregate")
             ->groupBy($groupBy)
             ->orderByDesc('aggregate')
             ->orderBy($groupBy)
-            ->limit($registry->maxRows() + 1)
-            ->get();
+            ->limit($registry->maxRows() + 1);
+
+        $groups = ReadOnlyTransaction::run($base->getConnection(), fn () => $base->get());
 
         return Response::structured([
             'model' => $model->key,
