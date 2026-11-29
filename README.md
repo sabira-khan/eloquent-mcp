@@ -10,13 +10,20 @@ Eloquent MCP turns selected models into a [Model Context Protocol](https://model
 
 Giving an agent database credentials means it can read every table and run any query. Eloquent MCP goes through your models instead:
 
-- **Opt in per model.** Only models listed in the config are visible.
-- **Hidden stays hidden.** `$hidden` attributes such as passwords and tokens are never returned, filtered on or aggregated, even if you list them.
-- **Deny by default.** A model without a `columns` list exposes only its primary key until you list the columns to share.
-- **Encrypted stays encrypted.** Columns with an `encrypted` or `AsEncrypted*` cast are left out unless you name them in the model's `columns` list.
-- **Scopes still apply.** Queries start from `newQuery()`, so soft deletes and other global scopes such as tenancy keep working.
-- **Read-only by construction.** Every query is built with the query builder. There is no raw SQL input and no write path, and all tools carry the MCP `readOnlyHint`. Reads also run inside a transaction that is rolled back, marked read-only on MySQL, MariaDB and PostgreSQL and run with `query_only` on SQLite, so the database itself rejects writes.
-- **Bounded output.** Rows are capped per request, long strings are truncated, and relations only resolve to other exposed models.
+| Safeguard | How it works |
+|---|---|
+| Opt in per model | Only models listed in the config are visible |
+| Deny columns by default | A model without a `columns` list exposes only its primary key |
+| Hidden stays hidden | `$hidden` attributes are never returned, filtered on or aggregated, even if you list them |
+| Encrypted stays encrypted | Columns with an `encrypted` or `AsEncrypted*` cast are left out unless you list them |
+| Scopes still apply | Queries start from `newQuery()`, so soft deletes and global scopes such as tenancy keep working |
+| No raw SQL | Every query is built with the query builder, there is no write path, and all tools carry the MCP `readOnlyHint` |
+| Database-enforced reads | Reads run in a transaction that is always rolled back, marked read-only on MySQL, MariaDB and PostgreSQL, with `query_only` on SQLite |
+| Checked arguments | Arguments are validated against each tool's schema, and wrong types get a clear error |
+| Bounded cost | Rows are capped, long strings are truncated, and `max_execution_ms` stops slow queries |
+| One connection | Relations must read from the configured connection, so a replica or `SELECT`-only user cannot be bypassed |
+| Exact decimals | Decimal aggregates come back as strings at the column's precision, never floats |
+| Audit trail | Every call dispatches a `ToolCalled` event and can be logged to a channel |
 
 ## Installation
 
@@ -62,7 +69,7 @@ List the models to expose in `config/eloquent-mcp.php`:
 
 Per model, `columns` lists the readable columns, `relations` lists relations the agent may load, `description` tells the agent what the model means, and `as` renames the model.
 
-For extra safety, point `connection` at a database user that only has `SELECT` rights.
+Point `connection` at a database user that only has `SELECT` rights. See [Limits](#limits).
 
 ## Audit trail
 
@@ -71,6 +78,17 @@ Every tool call dispatches a `SabiraKhan\EloquentMcp\Events\ToolCalled` event wi
 ```php
 'log_channel' => env('ELOQUENT_MCP_LOG_CHANNEL', 'daily'),
 ```
+
+## Limits
+
+Be clear about what this package does not do:
+
+- **No user identity or policy checks.** The server runs over stdio, so it does not know which person is asking. Laravel policies and gates are not applied, and anyone who can start the server can read everything you expose. Only expose data that every user of the MCP client may see.
+- **Read-only needs a `SELECT`-only database user.** The read-only transaction makes the database reject writes, but for a hard guarantee point `connection` at a database user that only has `SELECT` rights.
+- **No row-level rules beyond scopes.** Global scopes apply, but there is no per-row authorization.
+- **Arguments in the audit trail can contain personal data**, such as an email address used as a filter.
+- **SQLite has no query time limit.**
+- **Data is sent to the model provider.** Anything a tool returns goes to the AI client and its provider.
 
 ## Connecting a client
 

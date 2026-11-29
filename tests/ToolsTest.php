@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Laravel\Mcp\Facades\Mcp;
+use Laravel\Mcp\Server\Transport\FakeTransporter;
 use Monolog\Handler\TestHandler;
 use SabiraKhan\EloquentMcp\EloquentServer;
 use SabiraKhan\EloquentMcp\Events\ToolCalled;
@@ -314,6 +315,13 @@ class ToolsTest extends TestCase
         EloquentServer::tool(ListModels::class, [])->assertOk();
 
         $this->assertSame([], Log::channel('mcp-audit')->getLogger()->getHandlers()[0]->getRecords());
+    }
+
+    public function test_the_server_only_advertises_tools(): void
+    {
+        $capabilities = (new EloquentServer(new FakeTransporter))->createContext()->serverCapabilities;
+
+        $this->assertSame(['tools' => ['listChanged' => false]], $capabilities);
     }
 
     public function test_aggregates_reject_hidden_columns(): void
