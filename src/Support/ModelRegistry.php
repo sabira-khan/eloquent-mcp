@@ -65,6 +65,13 @@ class ModelRegistry
         return array_keys($this->all());
     }
 
+    public function maxExecutionMs(): ?int
+    {
+        $value = $this->config->get('eloquent-mcp.max_execution_ms');
+
+        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
+    }
+
     public function maxRows(): int
     {
         return max(1, (int) $this->config->get('eloquent-mcp.max_rows', 50));

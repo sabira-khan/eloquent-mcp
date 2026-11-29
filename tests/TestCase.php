@@ -37,7 +37,14 @@ abstract class TestCase extends Orchestra
 
     protected function defineDatabaseMigrations(): void
     {
-        Schema::create('customers', function (Blueprint $table) {
+        $this->createTables();
+    }
+
+    protected function createTables(?string $connection = null): void
+    {
+        $schema = Schema::connection($connection);
+
+        $schema->create('customers', function (Blueprint $table) {
             $table->id();
             $table->string('name');
             $table->string('email');
@@ -46,7 +53,7 @@ abstract class TestCase extends Orchestra
             $table->timestamps();
         });
 
-        Schema::create('orders', function (Blueprint $table) {
+        $schema->create('orders', function (Blueprint $table) {
             $table->id();
             $table->foreignId('customer_id');
             $table->string('status');
@@ -60,7 +67,7 @@ abstract class TestCase extends Orchestra
             $table->softDeletes();
         });
 
-        Schema::create('secrets', function (Blueprint $table) {
+        $schema->create('secrets', function (Blueprint $table) {
             $table->id();
             $table->foreignId('customer_id');
             $table->string('value');

@@ -1,0 +1,97 @@
+<?php
+
+namespace SabiraKhan\EloquentMcp\Tests;
+
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use SabiraKhan\EloquentMcp\Support\QueryTimedOut;
+use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
+
+class DatabaseDriversTest extends TestCase
+{
+    private Connection $connection;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $driver = getenv('ELOQUENT_MCP_TEST_DRIVER');
+
+        if (! in_array($driver, ['mysql', 'pgsql'], true)) {
+            $this->markTestSkipped('Set ELOQUENT_MCP_TEST_DRIVER to mysql or pgsql to run these tests.');
+        }
+
+        config(['database.connections.driver' => [
+            'driver' => $driver,
+            'host' => getenv('DB_HOST') ?: '127.0.0.1',
+            'port' => getenv('DB_PORT') ?: ($driver === 'mysql' ? 3306 : 5432),
+            'database' => getenv('DB_DATABASE') ?: 'testing',
+            'username' => getenv('DB_USERNAME') ?: 'root',
+            'password' => getenv('DB_PASSWORD') ?: '',
+        ]]);
+
+        $this->connection = DB::connection('driver');
+        $this->connection->statement('DROP TABLE IF EXISTS mcp_probe');
+        $this->connection->statement('CREATE TABLE mcp_probe (id INT PRIMARY KEY)');
+        $this->connection->table('mcp_probe')->insert(['id' => 1]);
+    }
+
+    public function test_writes_are_rejected_inside_the_transaction(): void
+    {
+        try {
+            ReadOnlyTransaction::run($this->connection, fn () => $this->connection->table('mcp_probe')->insert(['id' => 2]));
+            $this->fail('The write was not blocked.');
+        } catch (QueryException) {
+        }
+
+        $this->assertSame(1, $this->connection->table('mcp_probe')->count());
+        $this->connection->table('mcp_probe')->insert(['id' => 3]);
+        $this->assertSame(2, $this->connection->table('mcp_probe')->count());
+    }
+
+    public function test_slow_queries_are_stopped_at_the_time_limit(): void
+    {
+        $slow = $this->connection->getDriverName() === 'mysql'
+            ? 'SELECT id FROM mcp_probe WHERE SLEEP(3) = 0'
+            : 'SELECT id FROM mcp_probe WHERE pg_sleep(3) IS NOT NULL';
+
+        $started = microtime(true);
+
+        try {
+            ReadOnlyTransaction::run($this->connection, fn () => $this->connection->select($slow), 300);
+            $this->fail('The slow query was not stopped.');
+        } catch (QueryTimedOut $e) {
+            $this->assertSame(300, $e->limitMs);
+        }
+
+        $this->assertLessThan(2.5, microtime(true) - $started);
+        $this->assertSame([['id' => 1]], array_map(fn ($row) => (array) $row, ReadOnlyTransaction::run($this->connection, fn () => $this->connection->select('SELECT id FROM mcp_probe'), 300)));
+    }
+
+    public function test_the_session_time_limit_is_restored(): void
+    {
+        if ($this->connection->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('Postgres uses SET LOCAL, which ends with the transaction.');
+        }
+
+        $this->connection->statement('SET SESSION max_execution_time = 0');
+
+        ReadOnlyTransaction::run($this->connection, fn () => $this->connection->select('SELECT 1'), 300);
+
+        $this->assertEquals(0, $this->connection->selectOne('SELECT @@session.max_execution_time AS value')->value);
+    }
+
+    public function test_postgres_statement_timeout_ends_with_the_transaction(): void
+    {
+        if ($this->connection->getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('MySQL restores a session variable instead.');
+        }
+
+        $before = $this->connection->selectOne('SHOW statement_timeout')->statement_timeout;
+
+        ReadOnlyTransaction::run($this->connection, fn () => $this->connection->select('SELECT 1'), 300);
+
+        $this->assertSame($before, $this->connection->selectOne('SHOW statement_timeout')->statement_timeout);
+    }
+}

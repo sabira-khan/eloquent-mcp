@@ -11,6 +11,7 @@ use Laravel\Mcp\Server\Tool;
 use SabiraKhan\EloquentMcp\Events\ToolCalled;
 use SabiraKhan\EloquentMcp\Support\Arguments;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
+use SabiraKhan\EloquentMcp\Support\QueryTimedOut;
 
 abstract class EloquentTool extends Tool
 {
@@ -23,6 +24,8 @@ abstract class EloquentTool extends Tool
             $error = Arguments::check(JsonSchema::object($this->schema(...))->toArray(), $request->all());
 
             return $response = $error === null ? $this->run($request, $registry) : Response::error($error);
+        } catch (QueryTimedOut $e) {
+            return $response = Response::error($e->getMessage());
         } finally {
             $events->dispatch(new ToolCalled(
                 tool: $this->name(),

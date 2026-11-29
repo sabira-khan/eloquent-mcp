@@ -36,3 +36,49 @@ jobs:
       - run: vendor/bin/pint --test
 
       - run: vendor/bin/phpunit
+
+  databases:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: [mysql, pgsql]
+
+    name: ${{ matrix.driver }} read-only and time limit
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: secret
+          MYSQL_DATABASE: testing
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -psecret" --health-interval=5s --health-timeout=5s --health-retries=10
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: testing
+        ports: ['5432:5432']
+        options: --health-cmd=pg_isready --health-interval=5s --health-timeout=5s --health-retries=10
+
+    env:
+      ELOQUENT_MCP_TEST_DRIVER: ${{ matrix.driver }}
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: testing
+      DB_USERNAME: ${{ matrix.driver == 'mysql' && 'root' || 'postgres' }}
+      DB_PASSWORD: secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php: '8.4'
+          extensions: mbstring, pdo_sqlite, pdo_mysql, pdo_pgsql
+          coverage: none
+
+      - run: composer update --prefer-dist --no-interaction --no-progress
+
+      - run: vendor/bin/phpunit tests/DatabaseDriversTest.php
