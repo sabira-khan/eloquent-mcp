@@ -2,26 +2,58 @@
 
 namespace SabiraKhan\EloquentMcp\Tools;
 
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tool;
+use SabiraKhan\EloquentMcp\Events\ToolCalled;
 use SabiraKhan\EloquentMcp\Support\Arguments;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 
 abstract class EloquentTool extends Tool
 {
-    public function handle(Request $request, ModelRegistry $registry): Response|ResponseFactory
+    public function handle(Request $request, ModelRegistry $registry, Dispatcher $events): Response|ResponseFactory
     {
-        $error = Arguments::check(JsonSchema::object($this->schema(...))->toArray(), $request->all());
+        $started = hrtime(true);
+        $response = null;
 
-        if ($error !== null) {
-            return Response::error($error);
+        try {
+            $error = Arguments::check(JsonSchema::object($this->schema(...))->toArray(), $request->all());
+
+            return $response = $error === null ? $this->run($request, $registry) : Response::error($error);
+        } finally {
+            $events->dispatch(new ToolCalled(
+                tool: $this->name(),
+                model: is_string($request->get('model')) ? $request->get('model') : null,
+                arguments: $request->all(),
+                rowCount: $this->rowCount($response),
+                durationMs: (int) round((hrtime(true) - $started) / 1_000_000),
+                errored: $response === null || $this->isError($response),
+            ));
         }
-
-        return $this->run($request, $registry);
     }
 
     abstract protected function run(Request $request, ModelRegistry $registry): Response|ResponseFactory;
+
+    private function isError(Response|ResponseFactory $response): bool
+    {
+        $responses = $response instanceof ResponseFactory ? $response->responses() : collect([$response]);
+
+        return $responses->contains(fn (Response $item) => $item->isError());
+    }
+
+    private function rowCount(Response|ResponseFactory|null $response): ?int
+    {
+        $content = $response instanceof ResponseFactory ? $response->getStructuredContent() : null;
+
+        foreach (['rows', 'groups', 'models'] as $key) {
+            if (isset($content[$key]) && is_array($content[$key])) {
+                return count($content[$key]);
+            }
+        }
+
+        return is_array($content) && array_key_exists('value', $content) ? 1 : null;
+    }
 }

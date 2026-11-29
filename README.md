@@ -57,10 +57,19 @@ List the models to expose in `config/eloquent-mcp.php`:
 | `connection` | model default | Database connection to read from, e.g. a read replica |
 | `max_rows` | `50` | Maximum rows or groups per request |
 | `max_string_length` | `1000` | Longer strings are truncated |
+| `log_channel` | none | Log channel that gets one line per tool call |
 
 Per model, `columns` lists the readable columns, `relations` lists relations the agent may load, `description` tells the agent what the model means, and `as` renames the model.
 
 For extra safety, point `connection` at a database user that only has `SELECT` rights.
+
+## Audit trail
+
+Every tool call dispatches a `SabiraKhan\EloquentMcp\Events\ToolCalled` event with the tool name, model, arguments, number of rows or groups returned, duration in milliseconds and whether the call errored. Row data is never included, but arguments can contain filter values such as an email address. Listen for the event to store calls wherever you keep audit records, or set `log_channel` to write one log line per call:
+
+```php
+'log_channel' => env('ELOQUENT_MCP_LOG_CHANNEL', 'daily'),
+```
 
 ## Connecting a client
 
