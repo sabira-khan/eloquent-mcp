@@ -14,7 +14,7 @@ class Order extends Model
 
     protected $hidden = ['card_token'];
 
-    protected $casts = ['total' => 'decimal:2', 'meta' => 'array'];
+    protected $casts = ['total' => 'decimal:2', 'fee' => 'decimal:3', 'meta' => 'array'];
 
     public function customer(): BelongsTo
     {
