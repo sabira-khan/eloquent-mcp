@@ -10,7 +10,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use SabiraKhan\EloquentMcp\Support\ExposedModel;
@@ -21,9 +20,9 @@ use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
 #[Description('Read rows of an exposed model with filters, sorting, a row limit and optional relations. Model scopes such as soft deletes still apply, and hidden columns are never returned.')]
 #[IsReadOnly]
 #[IsIdempotent]
-class QueryModel extends Tool
+class QueryModel extends EloquentTool
 {
-    public function handle(Request $request, ModelRegistry $registry): Response|ResponseFactory
+    protected function run(Request $request, ModelRegistry $registry): Response|ResponseFactory
     {
         $model = $registry->find((string) $request->get('model'));
 
@@ -35,12 +34,6 @@ class QueryModel extends Tool
         $columns = $request->get('columns') ?: $model->columns();
         $relations = $request->get('with') ?: [];
         $relatedModels = [];
-
-        foreach (['columns' => $columns, 'with' => $relations, 'where' => $request->get('where') ?: []] as $name => $value) {
-            if (! is_array($value) || ! array_is_list($value)) {
-                return Response::error("The {$name} argument must be an array.");
-            }
-        }
 
         try {
             foreach ($columns as $column) {

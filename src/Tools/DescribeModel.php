@@ -7,7 +7,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
@@ -15,9 +14,9 @@ use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 #[Description('Describe one exposed model: column types, nullability, casts and relations with the models they point to.')]
 #[IsReadOnly]
 #[IsIdempotent]
-class DescribeModel extends Tool
+class DescribeModel extends EloquentTool
 {
-    public function handle(Request $request, ModelRegistry $registry): Response|ResponseFactory
+    protected function run(Request $request, ModelRegistry $registry): Response|ResponseFactory
     {
         $model = $registry->find((string) $request->get('model'));
 

@@ -218,18 +218,48 @@ class ToolsTest extends TestCase
         $this->assertSame(1, $connection->table('customers')->where('name', 'Omar K')->count());
     }
 
-    public function test_wrongly_typed_arguments_get_clear_errors(): void
+    public function test_query_model_rejects_wrongly_typed_arguments(): void
     {
-        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'where' => 'status = paid'])
-            ->assertHasErrors(['The where argument must be an array.']);
+        $cases = [
+            [['model' => 'Order', 'where' => 'status = paid'], 'Argument [where] must be an array, got string.'],
+            [['model' => 'Order', 'columns' => 'status'], 'Argument [columns] must be an array, got string.'],
+            [['model' => 'Order', 'columns' => ['status', 7]], 'Argument [columns.1] must be a string, got integer.'],
+            [['model' => 'Order', 'with' => 'customer'], 'Argument [with] must be an array, got string.'],
+            [['model' => 'Order', 'limit' => 'ten'], 'Argument [limit] must be an integer, got string.'],
+            [['model' => 'Order', 'limit' => 0], 'Argument [limit] must be at least 1.'],
+            [['model' => 'Order', 'direction' => 'down'], 'Argument [direction] must be one of: asc, desc.'],
+            [['model' => 'Order', 'order_by' => ['total']], 'Argument [order_by] must be a string, got array.'],
+            [['model' => 42], 'Argument [model] must be a string, got integer.'],
+            [['limit' => 5], 'Argument [model] is required.'],
+            [['model' => 'Order', 'where' => ['paid']], 'Argument [where.0] must be an object, got string.'],
+            [['model' => 'Order', 'where' => [['operator' => '=']]], 'Argument [where.0.column] is required.'],
+            [['model' => 'Order', 'where' => [['column' => 'status', 'value' => ['paid']]]], 'Argument [where.0.value] must be a string, a number or a boolean, got array.'],
+            [['model' => 'Order', 'where' => [['column' => 'status', 'operator' => 'contains']]], 'Argument [where.0.operator] must be one of: =, !=, >, >=, <, <=, like, in, not_in, is_null, not_null.'],
+        ];
 
-        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'columns' => 'status'])
-            ->assertHasErrors(['The columns argument must be an array.']);
+        foreach ($cases as [$arguments, $message]) {
+            EloquentServer::tool(QueryModel::class, $arguments)->assertHasErrors([$message]);
+        }
+    }
 
-        EloquentServer::tool(AggregateModel::class, ['model' => 'Order', 'where' => ['status' => 'paid']])
-            ->assertHasErrors(['The where argument must be an array.']);
+    public function test_aggregate_model_rejects_wrongly_typed_arguments(): void
+    {
+        $cases = [
+            [['model' => 'Order', 'where' => ['status' => 'paid']], 'Argument [where] must be an array, got object.'],
+            [['model' => 'Order', 'where' => 'status = paid'], 'Argument [where] must be an array, got string.'],
+            [['model' => 'Order', 'function' => 'median', 'column' => 'total'], 'Argument [function] must be one of: count, sum, avg, min, max.'],
+            [['model' => 'Order', 'function' => 'sum', 'column' => ['total']], 'Argument [column] must be a string, got array.'],
+            [['model' => 'Order', 'group_by' => true], 'Argument [group_by] must be a string, got boolean.'],
+        ];
 
-        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'where' => ['paid']])
-            ->assertHasErrors(['Each filter must be an object with a column.']);
+        foreach ($cases as [$arguments, $message]) {
+            EloquentServer::tool(AggregateModel::class, $arguments)->assertHasErrors([$message]);
+        }
+    }
+
+    public function test_describe_model_requires_a_model_name(): void
+    {
+        EloquentServer::tool(DescribeModel::class, ['model' => ['Order']])
+            ->assertHasErrors(['Argument [model] must be a string, got array.']);
     }
 }

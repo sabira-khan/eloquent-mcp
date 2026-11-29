@@ -6,7 +6,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
@@ -14,9 +13,9 @@ use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 #[Description('List the Eloquent models this application exposes, with their tables, readable columns and relations. Call this first.')]
 #[IsReadOnly]
 #[IsIdempotent]
-class ListModels extends Tool
+class ListModels extends EloquentTool
 {
-    public function handle(Request $request, ModelRegistry $registry): Response|ResponseFactory
+    protected function run(Request $request, ModelRegistry $registry): Response|ResponseFactory
     {
         $models = array_map(fn ($model) => array_filter([
             'model' => $model->key,

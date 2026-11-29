@@ -8,7 +8,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use SabiraKhan\EloquentMcp\Support\Filters;
@@ -18,11 +17,11 @@ use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
 #[Description('Count, sum, average, min or max a column of an exposed model, optionally grouped by another column. Use this instead of reading many rows.')]
 #[IsReadOnly]
 #[IsIdempotent]
-class AggregateModel extends Tool
+class AggregateModel extends EloquentTool
 {
     public const FUNCTIONS = ['count', 'sum', 'avg', 'min', 'max'];
 
-    public function handle(Request $request, ModelRegistry $registry): Response|ResponseFactory
+    protected function run(Request $request, ModelRegistry $registry): Response|ResponseFactory
     {
         $model = $registry->find((string) $request->get('model'));
 
@@ -49,10 +48,6 @@ class AggregateModel extends Tool
         }
 
         $where = $request->get('where') ?: [];
-
-        if (! is_array($where) || ! array_is_list($where)) {
-            return Response::error('The where argument must be an array.');
-        }
 
         try {
             $query = Filters::apply($model->query(), $model, $where);
