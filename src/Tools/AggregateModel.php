@@ -2,9 +2,8 @@
 
 namespace SabiraKhan\EloquentMcp\Tools;
 
-use Brick\Math\BigDecimal;
-use Brick\Math\RoundingMode;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -113,7 +112,11 @@ class AggregateModel extends EloquentTool
         }
 
         if ($scale !== null) {
-            return (string) BigDecimal::of((string) $value)->toScale($scale, RoundingMode::HALF_UP);
+            $decimal = new class extends Model {};
+            $decimal->mergeCasts(['value' => "decimal:{$scale}"]);
+            $decimal->setRawAttributes(['value' => $value]);
+
+            return $decimal->getAttribute('value');
         }
 
         return is_numeric($value) && (string) (int) $value === (string) $value ? (int) $value : (float) $value;
