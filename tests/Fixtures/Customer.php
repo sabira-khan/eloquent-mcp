@@ -18,6 +18,11 @@ class Customer extends Model
         return $this->hasMany(Order::class);
     }
 
+    public function notes(): HasMany
+    {
+        return $this->hasMany(Note::class);
+    }
+
     public function secrets(): HasMany
     {
         return $this->hasMany(Secret::class);

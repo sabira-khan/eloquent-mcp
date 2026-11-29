@@ -59,7 +59,7 @@ class AggregateModel extends EloquentTool
         $scale = $function === 'count' || $column === null ? null : $model->decimalScale($column);
 
         if ($groupBy === null) {
-            $value = ReadOnlyTransaction::run($query->getConnection(), fn () => $function === 'count' ? $query->count($column ?? '*') : $query->{$function}($column));
+            $value = ReadOnlyTransaction::run($query->getConnection(), fn () => $function === 'count' ? $query->count($column ?? '*') : $query->{$function}($column), $registry->maxExecutionMs());
 
             return Response::structured(['model' => $model->key, 'function' => $function, 'column' => $column, 'value' => $this->number($value, $scale)]);
         }
@@ -75,7 +75,7 @@ class AggregateModel extends EloquentTool
             ->orderBy($groupBy)
             ->limit($registry->maxRows() + 1);
 
-        $groups = ReadOnlyTransaction::run($base->getConnection(), fn () => $base->get());
+        $groups = ReadOnlyTransaction::run($base->getConnection(), fn () => $base->get(), $registry->maxExecutionMs());
 
         return Response::structured([
             'model' => $model->key,

@@ -54,9 +54,10 @@ List the models to expose in `config/eloquent-mcp.php`:
 | `handle` | `eloquent` | Name used with `mcp:start` |
 | `enabled` | `true` | Register the local server |
 | `columns_default` | `deny` | `deny` exposes only the primary key of a model without a `columns` list. `allow` exposes every column that is not hidden or encrypted |
-| `connection` | model default | Database connection to read from, e.g. a read replica |
+| `connection` | model default | Database connection to read from, e.g. a read replica. Relations must use the same connection |
 | `max_rows` | `50` | Maximum rows or groups per request |
 | `max_string_length` | `1000` | Longer strings are truncated |
+| `max_execution_ms` | none | Time limit per query in milliseconds. MySQL uses `max_execution_time`, MariaDB `max_statement_time`, PostgreSQL `SET LOCAL statement_timeout`. SQLite has no limit |
 | `log_channel` | none | Log channel that gets one line per tool call |
 
 Per model, `columns` lists the readable columns, `relations` lists relations the agent may load, `description` tells the agent what the model means, and `as` renames the model.

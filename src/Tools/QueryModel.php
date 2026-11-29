@@ -51,12 +51,13 @@ class QueryModel extends EloquentTool
 
             foreach ($relations as $name) {
                 $related = $this->relatedModel($model, $registry, $name);
+                $this->ensureSameConnection($model, $query->getConnection()->getName(), $name);
                 $eager[$name] = fn ($relation) => $relation->limit($registry->maxRows());
                 $relatedModels[$name] = $related;
             }
 
             $query->with($eager)->limit($limit + 1);
-            $rows = ReadOnlyTransaction::run($query->getConnection(), fn () => $query->get());
+            $rows = ReadOnlyTransaction::run($query->getConnection(), fn () => $query->get(), $registry->maxExecutionMs());
         } catch (InvalidArgumentException $e) {
             return Response::error($e->getMessage());
         }
@@ -106,6 +107,15 @@ class QueryModel extends EloquentTool
     {
         if (! is_string($column) || ! $model->hasColumn($column)) {
             throw new InvalidArgumentException("Unknown column [{$column}] on {$model->key}.");
+        }
+    }
+
+    private function ensureSameConnection(ExposedModel $model, ?string $connection, string $name): void
+    {
+        $related = $model->relation($name)?->getQuery()->getConnection()->getName();
+
+        if ($related !== $connection) {
+            throw new InvalidArgumentException("Relation [{$name}] on {$model->key} reads from the [{$related}] connection instead of [{$connection}].");
         }
     }
 
