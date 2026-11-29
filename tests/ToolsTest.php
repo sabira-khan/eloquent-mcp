@@ -6,6 +6,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Facades\Mcp;
 use SabiraKhan\EloquentMcp\EloquentServer;
+use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Customer;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Order;
@@ -206,6 +207,47 @@ class ToolsTest extends TestCase
         EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'columns' => ['fee'], 'order_by' => 'id', 'limit' => 1])
             ->assertOk()
             ->assertStructuredContentPath('rows.0.fee', '0.105');
+    }
+
+    public function test_columns_are_denied_by_default(): void
+    {
+        $this->assertSame('deny', (require __DIR__.'/../config/eloquent-mcp.php')['columns_default']);
+
+        $this->useColumnsDefault('deny');
+
+        EloquentServer::tool(DescribeModel::class, ['model' => 'Customer'])
+            ->assertOk()
+            ->assertStructuredContentPath('columns.0.name', 'id')
+            ->assertStructuredContentPath('columns.1', null);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Customer', 'order_by' => 'id'])
+            ->assertOk()
+            ->assertStructuredContentPath('rows', [['id' => 1], ['id' => 2]])
+            ->assertDontSee('amna@example.com');
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Customer', 'where' => [['column' => 'email', 'value' => 'amna@example.com']]])
+            ->assertHasErrors(['Unknown column [email] on Customer.']);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'columns' => ['status'], 'limit' => 1])
+            ->assertOk()
+            ->assertStructuredContentPath('rows.0.status', 'paid');
+    }
+
+    public function test_hidden_columns_stay_hidden_when_columns_are_allowed_by_default(): void
+    {
+        $this->useColumnsDefault('allow');
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Customer', 'columns' => ['password']])
+            ->assertHasErrors(['Unknown column [password] on Customer.']);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'columns' => ['card_token']])
+            ->assertHasErrors(['Unknown column [card_token] on Order.']);
+    }
+
+    private function useColumnsDefault(string $value): void
+    {
+        config(['eloquent-mcp.columns_default' => $value]);
+        $this->app->forgetInstance(ModelRegistry::class);
     }
 
     public function test_aggregates_reject_hidden_columns(): void

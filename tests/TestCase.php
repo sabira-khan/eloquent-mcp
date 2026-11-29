@@ -22,6 +22,7 @@ abstract class TestCase extends Orchestra
         $app['config']->set('database.default', 'testing');
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
         $app['config']->set('eloquent-mcp.max_rows', 3);
+        $app['config']->set('eloquent-mcp.columns_default', 'allow');
         $app['config']->set('eloquent-mcp.models', [
             Customer::class => [
                 'description' => 'People who place orders.',

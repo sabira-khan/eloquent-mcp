@@ -37,6 +37,7 @@ class ModelRegistry
                 $options,
                 $this->config->get('eloquent-mcp.connection'),
                 max(1, (int) $this->config->get('eloquent-mcp.max_string_length', 1000)),
+                $this->config->get('eloquent-mcp.columns_default', 'deny') === 'allow',
             );
         }
 

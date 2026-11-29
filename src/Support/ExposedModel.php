@@ -24,6 +24,7 @@ class ExposedModel
         private readonly array $options,
         private readonly ?string $connection,
         private readonly int $maxStringLength,
+        private readonly bool $allowColumnsByDefault = false,
     ) {}
 
     public function model(): Model
@@ -76,6 +77,8 @@ class ExposedModel
 
         if (isset($this->options['columns'])) {
             $columns = array_values(array_intersect($columns, $this->options['columns']));
+        } elseif (! $this->allowColumnsByDefault) {
+            $columns = array_values(array_intersect($columns, [$model->getKeyName()]));
         }
 
         if ($model->getVisible() !== []) {

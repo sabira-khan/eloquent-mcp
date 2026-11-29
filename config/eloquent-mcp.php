@@ -8,6 +8,8 @@ return [
 
     'connection' => env('ELOQUENT_MCP_CONNECTION'),
 
+    'columns_default' => env('ELOQUENT_MCP_COLUMNS_DEFAULT', 'deny'),
+
     'max_rows' => (int) env('ELOQUENT_MCP_MAX_ROWS', 50),
 
     'max_string_length' => (int) env('ELOQUENT_MCP_MAX_STRING_LENGTH', 1000),
