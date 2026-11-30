@@ -12,7 +12,7 @@ use SabiraKhan\EloquentMcp\Tools\ListModels;
 use SabiraKhan\EloquentMcp\Tools\QueryModel;
 
 #[Name('Eloquent')]
-#[Version('1.0.0')]
+#[Version('0.1.0')]
 #[Instructions('Read-only access to this Laravel application\'s data through its Eloquent models. Start with list-models, use describe-model to learn columns and relations, prefer aggregate-model for totals and counts, and use query-model to read rows.')]
 class EloquentServer extends Server
 {

@@ -1,10 +1,33 @@
 # Eloquent MCP
 
+[![Latest Version](https://img.shields.io/packagist/v/sabira-khan/eloquent-mcp.svg)](https://packagist.org/packages/sabira-khan/eloquent-mcp)
 [![tests](https://github.com/sabira-khan/eloquent-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/sabira-khan/eloquent-mcp/actions/workflows/tests.yml)
+[![Total Downloads](https://img.shields.io/packagist/dt/sabira-khan/eloquent-mcp.svg)](https://packagist.org/packages/sabira-khan/eloquent-mcp)
+[![License](https://img.shields.io/packagist/l/sabira-khan/eloquent-mcp.svg)](LICENSE.md)
 
 Give AI agents read-only access to your Laravel data through the Eloquent models you choose.
 
 Eloquent MCP turns selected models into a [Model Context Protocol](https://modelcontextprotocol.io) server built on the official [`laravel/mcp`](https://github.com/laravel/mcp) package. Agents can then answer questions like "how many orders were refunded this week?" or "show me this customer's last five orders" against your real database, without raw SQL and without seeing data you have not exposed.
+
+```bash
+composer require sabira-khan/eloquent-mcp
+php artisan vendor:publish --tag=eloquent-mcp-config
+claude mcp add eloquent -- php artisan mcp:start eloquent
+```
+
+## How it compares
+
+Laravel already has good MCP servers for coding agents. Eloquent MCP is for a different job: answering questions about your data with the same rules your app uses.
+
+| | Eloquent MCP | [Laravel Boost](https://github.com/laravel/boost) | [laravel-agent-mcp](https://github.com/anilcancakir/laravel-agent-mcp) |
+|---|---|---|---|
+| Built for | Questions about your data ("revenue by status this month") | Coding agents writing code in your app | Coding agents reading schema, logs, queue, cache and routes |
+| How data is read | Through the Eloquent models and columns you list | Read-only SQL on any table | SELECT-only SQL with redaction |
+| `$hidden`, casts, soft deletes and global scopes | Applied on every read | Not applied (raw SQL) | Not applied (raw SQL) |
+| Columns visible by default | Only the primary key | All | All, minus redacted ones |
+| Writes stopped by | No write path, plus a read-only transaction | A read-only transaction | A read-only connection and a SELECT-only validator |
+
+Use Boost or laravel-agent-mcp to help an agent write code. Use Eloquent MCP when the question is about your data.
 
 ## Why
 
