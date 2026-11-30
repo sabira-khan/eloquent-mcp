@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 - 2026-11-30
+
+First release.
+
+- Four read-only tools: `list-models`, `describe-model`, `query-model` and `aggregate-model`.
+- Only listed models are exposed, and columns are denied until listed (`columns_default`).
+- `$hidden` attributes and encrypted casts are never returned.
+- Reads run in a read-only transaction that is always rolled back, with an optional per-query time limit (`max_execution_ms`).
+- Relations must read from the configured connection.
+- Arguments are validated against each tool's schema.
+- Decimal aggregates are returned as strings at the column's precision.
+- A `ToolCalled` event after every call, with optional logging (`log_channel`).
+- Tested on PHP 8.2 to 8.4 and Laravel 12 and 13, plus MySQL 8.4 and PostgreSQL 17.
