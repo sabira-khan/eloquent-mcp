@@ -37,7 +37,7 @@ class Arguments
             return "Argument [{$path}] must be one of: ".implode(', ', $property['enum']).'.';
         }
 
-        if (isset($property['minimum']) && is_int($value) && $value < $property['minimum']) {
+        if (isset($property['minimum']) && is_numeric($value) && $value < $property['minimum']) {
             return "Argument [{$path}] must be at least {$property['minimum']}.";
         }
 
@@ -71,8 +71,8 @@ class Arguments
         foreach ($types as $type) {
             $matches = match ($type) {
                 'string' => is_string($value),
-                'integer' => is_int($value),
-                'number' => is_int($value) || is_float($value),
+                'integer' => is_int($value) || (is_string($value) && preg_match('/^-?\d+$/', $value) === 1),
+                'number' => is_int($value) || is_float($value) || (is_string($value) && is_numeric($value)),
                 'boolean' => is_bool($value),
                 'array' => is_array($value) && array_is_list($value),
                 'object' => is_array($value) && ($value === [] || ! array_is_list($value)),

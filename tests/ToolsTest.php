@@ -382,6 +382,19 @@ class ToolsTest extends TestCase
         }
     }
 
+    public function test_numbers_sent_as_strings_are_accepted(): void
+    {
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'columns' => ['id'], 'limit' => '2'])
+            ->assertOk()
+            ->assertStructuredContentPath('count', 2);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'limit' => '0'])
+            ->assertHasErrors(['Argument [limit] must be at least 1.']);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Order', 'limit' => '2.5'])
+            ->assertHasErrors(['Argument [limit] must be an integer, got string.']);
+    }
+
     public function test_aggregate_model_rejects_wrongly_typed_arguments(): void
     {
         $cases = [
