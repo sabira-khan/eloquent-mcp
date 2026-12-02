@@ -3,6 +3,7 @@
 namespace SabiraKhan\EloquentMcp\Support;
 
 use BackedEnum;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use ReflectionMethod;
 use ReflectionNamedType;
+use ReflectionParameter;
 
 class ExposedModel
 {
@@ -122,6 +124,52 @@ class ExposedModel
     public function hasColumn(string $column): bool
     {
         return in_array($column, $this->columns(), true);
+    }
+
+    public function scopes(): array
+    {
+        $scopes = [];
+
+        foreach ($this->options['scopes'] ?? [] as $name => $description) {
+            if (is_int($name)) {
+                [$name, $description] = [$description, null];
+            }
+
+            $method = $this->scopeMethod((string) $name);
+
+            if ($method === null) {
+                continue;
+            }
+
+            $scopes[$name] = [
+                'description' => is_string($description) ? $description : null,
+                'parameters' => array_map(fn (ReflectionParameter $parameter) => [
+                    'name' => $parameter->getName(),
+                    'type' => $parameter->getType() instanceof ReflectionNamedType ? $parameter->getType()->getName() : null,
+                    'required' => ! $parameter->isOptional(),
+                    'variadic' => $parameter->isVariadic(),
+                ], array_slice($method->getParameters(), 1)),
+            ];
+        }
+
+        return $scopes;
+    }
+
+    private function scopeMethod(string $name): ?ReflectionMethod
+    {
+        if (method_exists($this->class, 'scope'.ucfirst($name))) {
+            return new ReflectionMethod($this->class, 'scope'.ucfirst($name));
+        }
+
+        if (method_exists($this->class, $name)) {
+            $method = new ReflectionMethod($this->class, $name);
+
+            if (! $method->isPrivate() && $method->getAttributes(Scope::class) !== []) {
+                return $method;
+            }
+        }
+
+        return null;
     }
 
     public function relationNames(): array

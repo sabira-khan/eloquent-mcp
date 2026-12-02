@@ -40,6 +40,7 @@ Giving an agent database credentials means it can read every table and run any q
 | Hidden stays hidden | `$hidden` attributes are never returned, filtered on or aggregated, even if you list them |
 | Encrypted stays encrypted | Columns with an `encrypted` or `AsEncrypted*` cast are left out unless you list them |
 | Scopes still apply | Queries start from `newQuery()`, so soft deletes and global scopes such as tenancy keep working |
+| Your own definitions | Local scopes you list, such as `paid` or `active`, are available to the agent, so it uses your business rules instead of reinventing them |
 | No raw SQL | Every query is built with the query builder, there is no write path, and all tools carry the MCP `readOnlyHint` |
 | Database-enforced reads | Reads run in a transaction that is always rolled back, marked read-only on MySQL, MariaDB and PostgreSQL, with `query_only` on SQLite |
 | Checked arguments | Arguments are validated against each tool's schema, and wrong types get a clear error |
@@ -72,6 +73,10 @@ List the models to expose in `config/eloquent-mcp.php`:
         'description' => 'One row per checkout.',
         'columns' => ['id', 'customer_id', 'status', 'total', 'currency', 'created_at'],
         'relations' => ['customer', 'items'],
+        'scopes' => [
+            'paid' => 'Paid orders that were not refunded.',
+            'placedBetween',
+        ],
     ],
     App\Models\OrderItem::class => [
         'columns' => ['id', 'order_id', 'sku', 'quantity', 'price'],
@@ -90,7 +95,41 @@ List the models to expose in `config/eloquent-mcp.php`:
 | `max_execution_ms` | none | Time limit per query in milliseconds. MySQL uses `max_execution_time`, MariaDB `max_statement_time`, PostgreSQL `SET LOCAL statement_timeout`. SQLite has no limit |
 | `log_channel` | none | Log channel that gets one line per tool call |
 
-Per model, `columns` lists the readable columns, `relations` lists relations the agent may load, `description` tells the agent what the model means, and `as` renames the model.
+Per model, `columns` lists the readable columns, `relations` lists relations the agent may load, `scopes` lists query scopes the agent may use, `description` tells the agent what the model means, and `as` renames the model.
+
+### Scopes
+
+Your query scopes already say what "paid", "active" or "overdue" means in your app. List them and the agent uses your definition instead of guessing one with `where` filters:
+
+```php
+class Order extends Model
+{
+    public function scopePaid(Builder $query): void
+    {
+        $query->where('status', 'paid')->whereNull('refunded_at');
+    }
+
+    #[Scope]
+    protected function placedBetween(Builder $query, string $from, string $to): void
+    {
+        $query->whereBetween('created_at', [$from, $to]);
+    }
+}
+```
+
+```json
+{
+  "model": "Order",
+  "function": "sum",
+  "column": "total",
+  "scopes": [
+    { "name": "paid" },
+    { "name": "placedBetween", "arguments": ["2026-11-01", "2026-11-30"] }
+  ]
+}
+```
+
+Both `scopeName()` methods and the `#[Scope]` attribute work. Only the scopes you list are available, and `describe-model` shows each one with its arguments and your description. Arguments must be strings, numbers or booleans, and the agent gets a clear error when the count or type is wrong. Scopes run your code, so list only scopes that read.
 
 Point `connection` at a database user that only has `SELECT` rights. See [Limits](#limits).
 
@@ -138,9 +177,9 @@ php artisan mcp:inspector eloquent
 | Tool | What it does |
 |---|---|
 | `list-models` | Exposed models with their tables, readable columns and relations |
-| `describe-model` | Column types, nullability, casts and relations of one model |
-| `query-model` | Rows with `where` filters, sorting, a limit and optional relations |
-| `aggregate-model` | `count`, `sum`, `avg`, `min` or `max`, optionally grouped by a column |
+| `describe-model` | Column types, nullability, casts, relations and scopes of one model |
+| `query-model` | Rows with `where` filters, scopes, sorting, a limit and optional relations |
+| `aggregate-model` | `count`, `sum`, `avg`, `min` or `max` with filters and scopes, optionally grouped by a column |
 
 Filters use `=`, `!=`, `>`, `>=`, `<`, `<=`, `like`, `in`, `not_in`, `is_null` and `not_null`:
 

@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 
-#[Description('Describe one exposed model: column types, nullability, casts and relations with the models they point to.')]
+#[Description('Describe one exposed model: column types, nullability, casts, relations with the models they point to, and the query scopes it exposes with their arguments.')]
 #[IsReadOnly]
 #[IsIdempotent]
 class DescribeModel extends EloquentTool
@@ -52,6 +52,15 @@ class DescribeModel extends EloquentTool
             'primary_key' => $model->model()->getKeyName(),
             'columns' => $columns,
             'relations' => $relations,
+            'scopes' => array_map(fn (string $name, array $scope) => array_filter([
+                'name' => $name,
+                'description' => $scope['description'],
+                'arguments' => array_map(fn (array $parameter) => array_filter([
+                    'name' => $parameter['name'],
+                    'type' => $parameter['type'],
+                    'required' => $parameter['required'],
+                ], fn ($value) => $value !== null), $scope['parameters']),
+            ], fn ($value) => $value !== null), array_keys($model->scopes()), $model->scopes()),
         ], fn ($value) => $value !== null));
     }
 
