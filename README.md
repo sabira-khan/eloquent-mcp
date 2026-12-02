@@ -5,13 +5,13 @@
 [![Total Downloads](https://img.shields.io/packagist/dt/sabira-khan/eloquent-mcp.svg)](https://packagist.org/packages/sabira-khan/eloquent-mcp)
 [![License](https://img.shields.io/packagist/l/sabira-khan/eloquent-mcp.svg)](LICENSE.md)
 
-Give AI agents read-only access to your Laravel data through the Eloquent models you choose.
+Ask Claude about your app's data through your own Eloquent models, scopes and casts. Read-only, deny by default, and safe enough to point at a read replica.
 
 Eloquent MCP turns selected models into a [Model Context Protocol](https://modelcontextprotocol.io) server built on the official [`laravel/mcp`](https://github.com/laravel/mcp) package. Agents can then answer questions like "how many orders were refunded this week?" or "show me this customer's last five orders" against your real database, without raw SQL and without seeing data you have not exposed.
 
 ```bash
 composer require sabira-khan/eloquent-mcp
-php artisan vendor:publish --tag=eloquent-mcp-config
+php artisan eloquent-mcp:install
 claude mcp add eloquent -- php artisan mcp:start eloquent
 ```
 
@@ -53,8 +53,18 @@ Giving an agent database credentials means it can read every table and run any q
 
 ```bash
 composer require sabira-khan/eloquent-mcp
-php artisan vendor:publish --tag=eloquent-mcp-config
+php artisan eloquent-mcp:install
 ```
+
+The install command finds the models in `app/Models` and writes `config/eloquent-mcp.php` with, for each model:
+
+- its columns, leaving out `$hidden` attributes, encrypted casts, columns outside `$visible`, and names that look sensitive, such as `password`, `token`, `secret` or `api_key`;
+- its relations to the other models it found;
+- its local scopes.
+
+It prints a table of what it exposed and what it left out. Review the file before you connect a client: it is a starting point, not a decision. Use `--path` and `--namespace` for models elsewhere, and `--force` to overwrite an existing config.
+
+To write the config by hand instead, publish the empty one with `php artisan vendor:publish --tag=eloquent-mcp-config`.
 
 Requires PHP 8.2+ and Laravel 12 or 13.
 
