@@ -189,7 +189,7 @@ php artisan mcp:inspector eloquent
 | `list-models` | Exposed models with their tables, readable columns and relations |
 | `describe-model` | Column types, nullability, casts, relations and scopes of one model |
 | `query-model` | Rows with `where` filters, scopes, sorting, a limit and optional relations |
-| `aggregate-model` | `count`, `sum`, `avg`, `min` or `max` with filters and scopes, optionally grouped by a column |
+| `aggregate-model` | `count`, `sum`, `avg`, `min` or `max` with filters and scopes, optionally grouped by a column or by day, week, month or year |
 
 Filters use `=`, `!=`, `>`, `>=`, `<`, `<=`, `like`, `in`, `not_in`, `is_null` and `not_null`:
 
@@ -206,6 +206,27 @@ Filters use `=`, `!=`, `>`, `>=`, `<`, `<=`, `like`, `in`, `not_in`, `is_null` a
   "with": ["customer"]
 }
 ```
+
+### Grouping by period
+
+To answer "revenue by month", group a date column by `day`, `week`, `month` or `year`:
+
+```json
+{
+  "model": "Order",
+  "function": "sum",
+  "column": "total",
+  "group_by": "created_at",
+  "period": "month",
+  "scopes": [{ "name": "paid" }]
+}
+```
+
+```json
+{ "groups": [{ "group": "2026-09", "value": "1250.500" }, { "group": "2026-10", "value": "1410.000" }] }
+```
+
+The most recent periods are returned, oldest first, up to `max_rows`, with `has_more` when there are older ones. Weeks are labelled with the Monday they start on. Periods are worked out in the database's time zone. This works on SQLite, MySQL, MariaDB and PostgreSQL.
 
 ## Testing
 

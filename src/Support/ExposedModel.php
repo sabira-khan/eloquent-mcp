@@ -121,6 +121,19 @@ class ExposedModel
         return null;
     }
 
+    public function isDateColumn(string $column): bool
+    {
+        $cast = $this->model()->getCasts()[$column] ?? null;
+
+        if (is_string($cast) && preg_match('/^(date|datetime|immutable_date|immutable_datetime|timestamp)(:|$)/', $cast)) {
+            return true;
+        }
+
+        $type = strtolower((string) ($this->schema()[$column]['type_name'] ?? ''));
+
+        return str_contains($type, 'date') || str_contains($type, 'time');
+    }
+
     public function hasColumn(string $column): bool
     {
         return in_array($column, $this->columns(), true);

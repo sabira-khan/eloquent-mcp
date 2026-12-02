@@ -5,6 +5,7 @@ namespace SabiraKhan\EloquentMcp\Tests;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use SabiraKhan\EloquentMcp\Support\DatePeriod;
 use SabiraKhan\EloquentMcp\Support\QueryTimedOut;
 use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
 
@@ -93,5 +94,24 @@ class DatabaseDriversTest extends TestCase
         ReadOnlyTransaction::run($this->connection, fn () => $this->connection->select('SELECT 1'), 300);
 
         $this->assertSame($before, $this->connection->selectOne('SHOW statement_timeout')->statement_timeout);
+    }
+
+    public function test_date_period_expressions(): void
+    {
+        $driver = $this->connection->getDriverName();
+        $cases = [
+            ['2026-03-04 10:00:00', ['day' => '2026-03-04', 'week' => '2026-03-02', 'month' => '2026-03', 'year' => '2026']],
+            ['2026-03-08 23:00:00', ['week' => '2026-03-02']],
+            ['2026-03-09 00:30:00', ['week' => '2026-03-09']],
+        ];
+
+        foreach ($cases as [$timestamp, $expected]) {
+            $value = $driver === 'mysql' ? "TIMESTAMP('{$timestamp}')" : "TIMESTAMP '{$timestamp}'";
+
+            foreach ($expected as $period => $label) {
+                $row = $this->connection->selectOne('SELECT '.DatePeriod::expression($driver, $value, $period).' AS label');
+                $this->assertSame($label, (string) $row->label, "{$period} of {$timestamp}");
+            }
+        }
     }
 }

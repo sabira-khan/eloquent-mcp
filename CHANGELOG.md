@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `aggregate-model` takes a `period` (`day`, `week`, `month` or `year`) to group a date column by calendar period, so the agent can answer "revenue by month". The most recent periods come back oldest first, and weeks are labelled with their Monday. Works on SQLite, MySQL, MariaDB and PostgreSQL.
 - Number arguments sent as numeric strings, such as `"limit": "10"`, are accepted instead of rejected. Models sometimes send them that way.
 
 ## 0.2.0 - 2026-12-02
