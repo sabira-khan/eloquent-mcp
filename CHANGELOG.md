@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Number arguments sent as numeric strings, such as `"limit": "10"`, are accepted instead of rejected. Models sometimes send them that way.
+
 ## 0.2.0 - 2026-12-02
 
 - `php artisan eloquent-mcp:install` finds your models and writes `config/eloquent-mcp.php` with their safe columns, relations and scopes, leaving out hidden, encrypted and sensitive-looking columns.
