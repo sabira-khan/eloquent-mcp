@@ -5,6 +5,7 @@ namespace SabiraKhan\EloquentMcp\Tests\Fixtures;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Order extends Model
@@ -35,5 +36,10 @@ class Order extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function subject(): MorphTo
+    {
+        return $this->morphTo('subject', 'status', 'customer_id');
     }
 }

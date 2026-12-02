@@ -16,9 +16,10 @@ use SabiraKhan\EloquentMcp\Support\ExposedModel;
 use SabiraKhan\EloquentMcp\Support\Filters;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
+use SabiraKhan\EloquentMcp\Support\Relations;
 use SabiraKhan\EloquentMcp\Support\Scopes;
 
-#[Description('Read rows of an exposed model with filters, the model\'s own query scopes, sorting, a row limit and optional relations. Global scopes such as soft deletes still apply, and hidden columns are never returned.')]
+#[Description('Read rows of an exposed model with filters, the model\'s own query scopes, filters on related rows, relation counts, sorting, a row limit and optional relations. Global scopes such as soft deletes still apply, and hidden columns are never returned.')]
 #[IsReadOnly]
 #[IsIdempotent]
 class QueryModel extends EloquentTool
@@ -35,28 +36,32 @@ class QueryModel extends EloquentTool
         $columns = $request->get('columns') ?: $model->columns();
         $relations = $request->get('with') ?: [];
         $relatedModels = [];
+        $counts = [];
 
         try {
             foreach ($columns as $column) {
                 $this->ensureColumn($model, $column);
             }
 
-            $rows = ReadOnlyTransaction::run($model->query()->getConnection(), function () use ($request, $registry, $model, $relations, $limit, &$relatedModels) {
+            $rows = ReadOnlyTransaction::run($model->query()->getConnection(), function () use ($request, $registry, $model, $relations, $limit, &$relatedModels, &$counts) {
                 $query = Filters::apply($model->query(), $model, $request->get('where') ?: []);
                 $query = Scopes::apply($query, $model, $request->get('scopes') ?: []);
+                $query = Relations::filter($query, $model, $registry, $request->get('has') ?: []);
+                $counts = Relations::counts($query, $model, $registry, $request->get('with_count') ?: []);
 
                 if ($orderBy = $request->get('order_by')) {
-                    $this->ensureColumn($model, $orderBy);
+                    if (! in_array($orderBy, $counts, true)) {
+                        $this->ensureColumn($model, $orderBy);
+                    }
+
                     $query->orderBy($orderBy, $request->get('direction') === 'desc' ? 'desc' : 'asc');
                 }
 
                 $eager = [];
 
                 foreach ($relations as $name) {
-                    $related = $this->relatedModel($model, $registry, $name);
-                    $this->ensureSameConnection($model, $query->getConnection()->getName(), $name);
+                    $relatedModels[$name] = Relations::related($model, $registry, $name, $query->getConnection()->getName());
                     $eager[$name] = fn ($relation) => $relation->limit($registry->maxRows());
-                    $relatedModels[$name] = $related;
                 }
 
                 return $query->with($eager)->limit($limit + 1)->get();
@@ -67,8 +72,12 @@ class QueryModel extends EloquentTool
 
         $more = $rows->count() > $limit;
 
-        $data = $rows->take($limit)->map(function (Model $row) use ($model, $columns, $relatedModels) {
+        $data = $rows->take($limit)->map(function (Model $row) use ($model, $columns, $relatedModels, $counts) {
             $values = array_intersect_key($model->serialize($row), array_flip($columns));
+
+            foreach ($counts as $alias) {
+                $values[$alias] = (int) $row->getAttribute($alias);
+            }
 
             foreach ($relatedModels as $name => $related) {
                 $loaded = $row->getRelation($name);
@@ -93,18 +102,40 @@ class QueryModel extends EloquentTool
         return [
             'model' => $schema->string()->description('Model name from list-models.')->required(),
             'columns' => $schema->array()->items($schema->string())->description('Columns to return. Defaults to every readable column.'),
-            'where' => $schema->array()->items($schema->object([
-                'column' => $schema->string()->required(),
-                'operator' => $schema->string()->enum(Filters::OPERATORS)->default('='),
-                'value' => $schema->union(['string', 'number', 'boolean'])->description('Value for comparison operators.'),
-                'values' => $schema->array()->description('Values for the in and not_in operators.'),
-            ]))->description('Filters joined with AND. Use "in" and "not_in" with values, "like" with % wildcards.'),
-            'order_by' => $schema->string()->description('Column to sort by.'),
+            'where' => self::whereSchema($schema)->description('Filters joined with AND. Use "in" and "not_in" with values, "like" with % wildcards.'),
+            'has' => self::hasSchema($schema),
+            'with_count' => $schema->array()->items($schema->object([
+                'relation' => $schema->string()->required(),
+                'where' => self::whereSchema($schema)->description('Only count related rows that match these filters.'),
+                'scopes' => self::scopesSchema($schema)->description('Only count related rows that match these scopes of the related model.'),
+            ]))->description('Add a count of related rows to each row, returned as <relation>_count. You can order_by that name.'),
+            'order_by' => $schema->string()->description('Column to sort by, or a <relation>_count from with_count.'),
             'direction' => $schema->string()->enum(['asc', 'desc'])->default('asc'),
             'limit' => $schema->integer()->min(1)->description('Maximum rows to return. Capped by the server.')->default(20),
             'with' => $schema->array()->items($schema->string())->description('Relations to include, from describe-model.'),
             'scopes' => self::scopesSchema($schema),
         ];
+    }
+
+    public static function whereSchema(JsonSchema $schema): mixed
+    {
+        return $schema->array()->items($schema->object([
+            'column' => $schema->string()->required(),
+            'operator' => $schema->string()->enum(Filters::OPERATORS)->default('='),
+            'value' => $schema->union(['string', 'number', 'boolean'])->description('Value for comparison operators.'),
+            'values' => $schema->array()->description('Values for the in and not_in operators.'),
+        ]));
+    }
+
+    public static function hasSchema(JsonSchema $schema): mixed
+    {
+        return $schema->array()->items($schema->object([
+            'relation' => $schema->string()->required(),
+            'where' => self::whereSchema($schema)->description('Only count related rows that match these filters, on the related model\'s columns.'),
+            'scopes' => self::scopesSchema($schema)->description('Only count related rows that match these scopes of the related model.'),
+            'operator' => $schema->string()->enum(Relations::OPERATORS)->default('>='),
+            'count' => $schema->integer()->min(0)->default(1),
+        ]))->description('Keep rows by how many related rows they have, such as customers with an order over 100. Defaults to at least one. Use operator "<" with count 1 for rows with none.');
     }
 
     public static function scopesSchema(JsonSchema $schema): mixed
@@ -120,26 +151,5 @@ class QueryModel extends EloquentTool
         if (! is_string($column) || ! $model->hasColumn($column)) {
             throw new InvalidArgumentException("Unknown column [{$column}] on {$model->key}.");
         }
-    }
-
-    private function ensureSameConnection(ExposedModel $model, ?string $connection, string $name): void
-    {
-        $related = $model->relation($name)?->getQuery()->getConnection()->getName();
-
-        if ($related !== $connection) {
-            throw new InvalidArgumentException("Relation [{$name}] on {$model->key} reads from the [{$related}] connection instead of [{$connection}].");
-        }
-    }
-
-    private function relatedModel(ExposedModel $model, ModelRegistry $registry, mixed $name): ExposedModel
-    {
-        $relation = is_string($name) ? $model->relation($name) : null;
-        $related = $relation ? $registry->forClass($relation->getRelated()::class) : null;
-
-        if ($related === null) {
-            throw new InvalidArgumentException("Unknown relation [{$name}] on {$model->key}.");
-        }
-
-        return $related;
     }
 }

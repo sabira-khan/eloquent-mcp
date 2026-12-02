@@ -15,9 +15,10 @@ use SabiraKhan\EloquentMcp\Support\DatePeriod;
 use SabiraKhan\EloquentMcp\Support\Filters;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
+use SabiraKhan\EloquentMcp\Support\Relations;
 use SabiraKhan\EloquentMcp\Support\Scopes;
 
-#[Description('Count, sum, average, min or max a column of an exposed model, optionally grouped by another column and narrowed with filters or the model\'s own query scopes. Use this instead of reading many rows.')]
+#[Description('Count, sum, average, min or max a column of an exposed model, optionally grouped by another column and narrowed with filters, the model\'s own query scopes or filters on related rows. Use this instead of reading many rows.')]
 #[IsReadOnly]
 #[IsIdempotent]
 class AggregateModel extends EloquentTool
@@ -65,6 +66,7 @@ class AggregateModel extends EloquentTool
             $result = ReadOnlyTransaction::run($model->query()->getConnection(), function () use ($request, $registry, $model, $function, $column, $groupBy, $period) {
                 $query = Filters::apply($model->query(), $model, $request->get('where') ?: []);
                 $query = Scopes::apply($query, $model, $request->get('scopes') ?: []);
+                $query = Relations::filter($query, $model, $registry, $request->get('has') ?: []);
 
                 if ($groupBy === null) {
                     return $function === 'count' ? $query->count($column ?? '*') : $query->{$function}($column);
@@ -137,13 +139,9 @@ class AggregateModel extends EloquentTool
             'column' => $schema->string()->description('Column to aggregate. Optional for count.'),
             'group_by' => $schema->string()->description('Column to group results by.'),
             'period' => $schema->string()->enum(DatePeriod::PERIODS)->description('Group a date group_by column by calendar day, week, month or year. Weeks are labelled with the Monday they start on. The most recent periods are returned, oldest first.'),
-            'where' => $schema->array()->items($schema->object([
-                'column' => $schema->string()->required(),
-                'operator' => $schema->string()->enum(Filters::OPERATORS)->default('='),
-                'value' => $schema->union(['string', 'number', 'boolean'])->description('Value for comparison operators.'),
-                'values' => $schema->array()->description('Values for the in and not_in operators.'),
-            ]))->description('Filters joined with AND, same format as query-model.'),
+            'where' => QueryModel::whereSchema($schema)->description('Filters joined with AND, same format as query-model.'),
             'scopes' => QueryModel::scopesSchema($schema),
+            'has' => QueryModel::hasSchema($schema),
         ];
     }
 

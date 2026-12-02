@@ -188,8 +188,8 @@ php artisan mcp:inspector eloquent
 |---|---|
 | `list-models` | Exposed models with their tables, readable columns and relations |
 | `describe-model` | Column types, nullability, casts, relations and scopes of one model |
-| `query-model` | Rows with `where` filters, scopes, sorting, a limit and optional relations |
-| `aggregate-model` | `count`, `sum`, `avg`, `min` or `max` with filters and scopes, optionally grouped by a column or by day, week, month or year |
+| `query-model` | Rows with `where` filters, scopes, filters on related rows, relation counts, sorting, a limit and optional relations |
+| `aggregate-model` | `count`, `sum`, `avg`, `min` or `max` with filters, scopes and filters on related rows, optionally grouped by a column or by day, week, month or year |
 
 Filters use `=`, `!=`, `>`, `>=`, `<`, `<=`, `like`, `in`, `not_in`, `is_null` and `not_null`:
 
@@ -206,6 +206,39 @@ Filters use `=`, `!=`, `>`, `>=`, `<`, `<=`, `like`, `in`, `not_in`, `is_null` a
   "with": ["customer"]
 }
 ```
+
+### Filtering and counting by relation
+
+`has` keeps rows by their related rows, like `whereHas`. "Customers with a paid order over 100":
+
+```json
+{
+  "model": "Customer",
+  "has": [
+    {
+      "relation": "orders",
+      "where": [{ "column": "total", "operator": ">", "value": 100 }],
+      "scopes": [{ "name": "paid" }]
+    }
+  ]
+}
+```
+
+It means at least one by default. Set `operator` and `count` for other counts, such as `{ "relation": "orders", "operator": "<", "count": 1 }` for customers with no orders. `aggregate-model` takes the same `has`, so "how many customers have never ordered" is one call.
+
+`with_count` adds a count of related rows to each row, like `withCount`, and you can sort by it. "Top 5 customers by paid orders":
+
+```json
+{
+  "model": "Customer",
+  "with_count": [{ "relation": "orders", "scopes": [{ "name": "paid" }] }],
+  "order_by": "orders_count",
+  "direction": "desc",
+  "limit": 5
+}
+```
+
+Only relations listed in the model's `relations` option, pointing at another exposed model, can be used. Filters and scopes inside them are checked against the related model's own readable columns and exposed scopes, and its global scopes such as soft deletes still apply.
 
 ### Grouping by period
 
