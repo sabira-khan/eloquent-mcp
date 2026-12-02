@@ -11,6 +11,7 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use SabiraKhan\EloquentMcp\Support\DatePeriod;
 use SabiraKhan\EloquentMcp\Support\Filters;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
@@ -34,6 +35,7 @@ class AggregateModel extends EloquentTool
         $function = $request->get('function', 'count');
         $column = $request->get('column');
         $groupBy = $request->get('group_by');
+        $period = $request->get('period');
 
         if (! in_array($function, self::FUNCTIONS, true)) {
             return Response::error('Function must be one of: '.implode(', ', self::FUNCTIONS).'.');
@@ -49,10 +51,18 @@ class AggregateModel extends EloquentTool
             }
         }
 
+        if ($period !== null && $groupBy === null) {
+            return Response::error('Grouping by period needs a group_by date column, such as created_at.');
+        }
+
+        if ($period !== null && ! $model->isDateColumn($groupBy)) {
+            return Response::error("Column [{$groupBy}] on {$model->key} is not a date column, so it can't be grouped by {$period}.");
+        }
+
         $scale = $function === 'count' || $column === null ? null : $model->decimalScale($column);
 
         try {
-            $result = ReadOnlyTransaction::run($model->query()->getConnection(), function () use ($request, $registry, $model, $function, $column, $groupBy) {
+            $result = ReadOnlyTransaction::run($model->query()->getConnection(), function () use ($request, $registry, $model, $function, $column, $groupBy, $period) {
                 $query = Filters::apply($model->query(), $model, $request->get('where') ?: []);
                 $query = Scopes::apply($query, $model, $request->get('scopes') ?: []);
 
@@ -60,7 +70,22 @@ class AggregateModel extends EloquentTool
                     return $function === 'count' ? $query->count($column ?? '*') : $query->{$function}($column);
                 }
 
-                $target = $column === null ? '*' : $query->getQuery()->getGrammar()->wrap($column);
+                $grammar = $query->getQuery()->getGrammar();
+                $target = $column === null ? '*' : $grammar->wrap($column);
+
+                if ($period !== null) {
+                    $bucket = DatePeriod::expression($query->getConnection()->getDriverName(), $grammar->wrap($groupBy), $period);
+
+                    return $query->toBase()
+                        ->selectRaw("{$bucket} as period_group")
+                        ->selectRaw("{$function}({$target}) as aggregate")
+                        ->whereNotNull($groupBy)
+                        ->groupByRaw($bucket)
+                        ->orderByRaw("{$bucket} desc")
+                        ->limit($registry->maxRows() + 1)
+                        ->get()
+                        ->map(fn ($row) => (object) [$groupBy => $row->period_group, 'aggregate' => $row->aggregate]);
+                }
 
                 return $query->toBase()
                     ->select($groupBy)
@@ -79,16 +104,27 @@ class AggregateModel extends EloquentTool
             return Response::structured(['model' => $model->key, 'function' => $function, 'column' => $column, 'value' => $this->number($result, $scale)]);
         }
 
-        $groups = $result;
+        $groups = $result->take($registry->maxRows());
 
-        return Response::structured([
+        if ($period !== null) {
+            $groups = $groups->reverse()->values();
+        }
+
+        $output = [
             'model' => $model->key,
             'function' => $function,
             'column' => $column,
             'group_by' => $groupBy,
-            'has_more' => $groups->count() > $registry->maxRows(),
-            'groups' => $groups->take($registry->maxRows())
-                ->map(fn ($row) => ['group' => $row->{$groupBy}, 'value' => $this->number($row->aggregate, $scale)])
+        ];
+
+        if ($period !== null) {
+            $output['period'] = $period;
+        }
+
+        return Response::structured($output + [
+            'has_more' => $result->count() > $registry->maxRows(),
+            'groups' => $groups
+                ->map(fn ($row) => ['group' => $period === null ? $row->{$groupBy} : (string) $row->{$groupBy}, 'value' => $this->number($row->aggregate, $scale)])
                 ->all(),
         ]);
     }
@@ -100,6 +136,7 @@ class AggregateModel extends EloquentTool
             'function' => $schema->string()->enum(self::FUNCTIONS)->default('count'),
             'column' => $schema->string()->description('Column to aggregate. Optional for count.'),
             'group_by' => $schema->string()->description('Column to group results by.'),
+            'period' => $schema->string()->enum(DatePeriod::PERIODS)->description('Group a date group_by column by calendar day, week, month or year. Weeks are labelled with the Monday they start on. The most recent periods are returned, oldest first.'),
             'where' => $schema->array()->items($schema->object([
                 'column' => $schema->string()->required(),
                 'operator' => $schema->string()->enum(Filters::OPERATORS)->default('='),
