@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `query-model` and `aggregate-model` take a `has` argument to keep rows by their related rows, like `whereHas`, with optional filters, scopes and a count, so the agent can answer "customers with an order over 100" or "customers with no orders". `query-model` also takes `with_count` to add a `<relation>_count` to each row, which `order_by` can sort by.
+- Morph-to relations are refused, and the install command no longer adds them. Their rows were read with the parent model's column list instead of their own.
 - `aggregate-model` takes a `period` (`day`, `week`, `month` or `year`) to group a date column by calendar period, so the agent can answer "revenue by month". The most recent periods come back oldest first, and weeks are labelled with their Monday. Works on SQLite, MySQL, MariaDB and PostgreSQL.
 - Number arguments sent as numeric strings, such as `"limit": "10"`, are accepted instead of rejected. Models sometimes send them that way.
 

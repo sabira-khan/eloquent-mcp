@@ -5,6 +5,7 @@ namespace SabiraKhan\EloquentMcp\Console;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Schema;
@@ -152,7 +153,8 @@ class InstallCommand extends Command
                 || $method->isStatic()
                 || $method->getNumberOfRequiredParameters() > 0
                 || ! $type instanceof ReflectionNamedType
-                || ! is_a($type->getName(), Relation::class, true)) {
+                || ! is_a($type->getName(), Relation::class, true)
+                || is_a($type->getName(), MorphTo::class, true)) {
                 continue;
             }
 

@@ -5,9 +5,13 @@ namespace SabiraKhan\EloquentMcp\Tests;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use SabiraKhan\EloquentMcp\EloquentServer;
 use SabiraKhan\EloquentMcp\Support\DatePeriod;
 use SabiraKhan\EloquentMcp\Support\QueryTimedOut;
 use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
+use SabiraKhan\EloquentMcp\Tests\Fixtures\Customer;
+use SabiraKhan\EloquentMcp\Tools\QueryModel;
 
 class DatabaseDriversTest extends TestCase
 {
@@ -113,5 +117,34 @@ class DatabaseDriversTest extends TestCase
                 $this->assertSame($label, (string) $row->label, "{$period} of {$timestamp}");
             }
         }
+    }
+
+    public function test_relation_filters_and_counts(): void
+    {
+        foreach (['secrets', 'orders', 'customers'] as $table) {
+            Schema::connection('driver')->dropIfExists($table);
+        }
+
+        $this->createTables('driver');
+        config(['eloquent-mcp.connection' => 'driver']);
+
+        $amna = Customer::on('driver')->create(['name' => 'Amna', 'email' => 'amna@example.com', 'password' => 'x']);
+        $omar = Customer::on('driver')->create(['name' => 'Omar', 'email' => 'omar@example.com', 'password' => 'x']);
+        Customer::on('driver')->create(['name' => 'Sara', 'email' => 'sara@example.com', 'password' => 'x']);
+        $amna->orders()->create(['status' => 'paid', 'total' => 120.5]);
+        $amna->orders()->create(['status' => 'paid', 'total' => 30]);
+        $omar->orders()->create(['status' => 'pending', 'total' => 200]);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Customer', 'columns' => ['name'], 'has' => [['relation' => 'orders', 'operator' => '=', 'count' => 1]]])
+            ->assertOk()
+            ->assertStructuredContentPath('rows', [['name' => 'Omar']]);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Customer', 'columns' => ['name'], 'has' => [['relation' => 'orders', 'operator' => '<', 'count' => 1]]])
+            ->assertOk()
+            ->assertStructuredContentPath('rows', [['name' => 'Sara']]);
+
+        EloquentServer::tool(QueryModel::class, ['model' => 'Customer', 'columns' => ['name'], 'with_count' => [['relation' => 'orders', 'scopes' => [['name' => 'paid']]]], 'order_by' => 'orders_count', 'direction' => 'desc', 'limit' => 1])
+            ->assertOk()
+            ->assertStructuredContentPath('rows', [['name' => 'Amna', 'orders_count' => 2]]);
     }
 }
