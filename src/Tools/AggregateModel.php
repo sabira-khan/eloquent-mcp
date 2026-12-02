@@ -14,8 +14,9 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use SabiraKhan\EloquentMcp\Support\Filters;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
+use SabiraKhan\EloquentMcp\Support\Scopes;
 
-#[Description('Count, sum, average, min or max a column of an exposed model, optionally grouped by another column. Use this instead of reading many rows.')]
+#[Description('Count, sum, average, min or max a column of an exposed model, optionally grouped by another column and narrowed with filters or the model\'s own query scopes. Use this instead of reading many rows.')]
 #[IsReadOnly]
 #[IsIdempotent]
 class AggregateModel extends EloquentTool
@@ -48,34 +49,37 @@ class AggregateModel extends EloquentTool
             }
         }
 
-        $where = $request->get('where') ?: [];
+        $scale = $function === 'count' || $column === null ? null : $model->decimalScale($column);
 
         try {
-            $query = Filters::apply($model->query(), $model, $where);
+            $result = ReadOnlyTransaction::run($model->query()->getConnection(), function () use ($request, $registry, $model, $function, $column, $groupBy) {
+                $query = Filters::apply($model->query(), $model, $request->get('where') ?: []);
+                $query = Scopes::apply($query, $model, $request->get('scopes') ?: []);
+
+                if ($groupBy === null) {
+                    return $function === 'count' ? $query->count($column ?? '*') : $query->{$function}($column);
+                }
+
+                $target = $column === null ? '*' : $query->getQuery()->getGrammar()->wrap($column);
+
+                return $query->toBase()
+                    ->select($groupBy)
+                    ->selectRaw("{$function}({$target}) as aggregate")
+                    ->groupBy($groupBy)
+                    ->orderByDesc('aggregate')
+                    ->orderBy($groupBy)
+                    ->limit($registry->maxRows() + 1)
+                    ->get();
+            }, $registry->maxExecutionMs());
         } catch (InvalidArgumentException $e) {
             return Response::error($e->getMessage());
         }
 
-        $scale = $function === 'count' || $column === null ? null : $model->decimalScale($column);
-
         if ($groupBy === null) {
-            $value = ReadOnlyTransaction::run($query->getConnection(), fn () => $function === 'count' ? $query->count($column ?? '*') : $query->{$function}($column), $registry->maxExecutionMs());
-
-            return Response::structured(['model' => $model->key, 'function' => $function, 'column' => $column, 'value' => $this->number($value, $scale)]);
+            return Response::structured(['model' => $model->key, 'function' => $function, 'column' => $column, 'value' => $this->number($result, $scale)]);
         }
 
-        $grammar = $query->getQuery()->getGrammar();
-        $target = $column === null ? '*' : $grammar->wrap($column);
-
-        $base = $query->toBase()
-            ->select($groupBy)
-            ->selectRaw("{$function}({$target}) as aggregate")
-            ->groupBy($groupBy)
-            ->orderByDesc('aggregate')
-            ->orderBy($groupBy)
-            ->limit($registry->maxRows() + 1);
-
-        $groups = ReadOnlyTransaction::run($base->getConnection(), fn () => $base->get(), $registry->maxExecutionMs());
+        $groups = $result;
 
         return Response::structured([
             'model' => $model->key,
@@ -102,6 +106,7 @@ class AggregateModel extends EloquentTool
                 'value' => $schema->union(['string', 'number', 'boolean'])->description('Value for comparison operators.'),
                 'values' => $schema->array()->description('Values for the in and not_in operators.'),
             ]))->description('Filters joined with AND, same format as query-model.'),
+            'scopes' => QueryModel::scopesSchema($schema),
         ];
     }
 

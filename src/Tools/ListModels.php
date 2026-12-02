@@ -23,6 +23,7 @@ class ListModels extends EloquentTool
             'table' => $model->table(),
             'columns' => $model->columns(),
             'relations' => $model->relationNames(),
+            'scopes' => array_keys($model->scopes()),
         ], fn ($value) => $value !== null), array_values($registry->all()));
 
         if ($models === []) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Models can expose their local query scopes with a `scopes` option. `query-model` and `aggregate-model` accept a `scopes` argument, and `describe-model` lists each scope with its arguments. Both `scopeName()` methods and the `#[Scope]` attribute are supported.
+- Queries are now built inside the read-only transaction, so anything a scope runs while building is covered too.
+
 ## 0.1.0 - 2026-11-30
 
 First release.

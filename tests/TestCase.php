@@ -27,10 +27,12 @@ abstract class TestCase extends Orchestra
             Customer::class => [
                 'description' => 'People who place orders.',
                 'relations' => ['orders', 'secrets'],
+                'scopes' => ['named'],
             ],
             Order::class => [
                 'columns' => ['id', 'customer_id', 'status', 'total', 'fee', 'meta', 'notes', 'card_token', 'created_at'],
                 'relations' => ['customer'],
+                'scopes' => ['paid' => 'Orders that have been paid.', 'totalAbove', 'missing'],
             ],
         ]);
     }

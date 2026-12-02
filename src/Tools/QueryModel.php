@@ -16,8 +16,9 @@ use SabiraKhan\EloquentMcp\Support\ExposedModel;
 use SabiraKhan\EloquentMcp\Support\Filters;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 use SabiraKhan\EloquentMcp\Support\ReadOnlyTransaction;
+use SabiraKhan\EloquentMcp\Support\Scopes;
 
-#[Description('Read rows of an exposed model with filters, sorting, a row limit and optional relations. Model scopes such as soft deletes still apply, and hidden columns are never returned.')]
+#[Description('Read rows of an exposed model with filters, the model\'s own query scopes, sorting, a row limit and optional relations. Global scopes such as soft deletes still apply, and hidden columns are never returned.')]
 #[IsReadOnly]
 #[IsIdempotent]
 class QueryModel extends EloquentTool
@@ -40,24 +41,26 @@ class QueryModel extends EloquentTool
                 $this->ensureColumn($model, $column);
             }
 
-            $query = Filters::apply($model->query(), $model, $request->get('where') ?: []);
+            $rows = ReadOnlyTransaction::run($model->query()->getConnection(), function () use ($request, $registry, $model, $relations, $limit, &$relatedModels) {
+                $query = Filters::apply($model->query(), $model, $request->get('where') ?: []);
+                $query = Scopes::apply($query, $model, $request->get('scopes') ?: []);
 
-            if ($orderBy = $request->get('order_by')) {
-                $this->ensureColumn($model, $orderBy);
-                $query->orderBy($orderBy, $request->get('direction') === 'desc' ? 'desc' : 'asc');
-            }
+                if ($orderBy = $request->get('order_by')) {
+                    $this->ensureColumn($model, $orderBy);
+                    $query->orderBy($orderBy, $request->get('direction') === 'desc' ? 'desc' : 'asc');
+                }
 
-            $eager = [];
+                $eager = [];
 
-            foreach ($relations as $name) {
-                $related = $this->relatedModel($model, $registry, $name);
-                $this->ensureSameConnection($model, $query->getConnection()->getName(), $name);
-                $eager[$name] = fn ($relation) => $relation->limit($registry->maxRows());
-                $relatedModels[$name] = $related;
-            }
+                foreach ($relations as $name) {
+                    $related = $this->relatedModel($model, $registry, $name);
+                    $this->ensureSameConnection($model, $query->getConnection()->getName(), $name);
+                    $eager[$name] = fn ($relation) => $relation->limit($registry->maxRows());
+                    $relatedModels[$name] = $related;
+                }
 
-            $query->with($eager)->limit($limit + 1);
-            $rows = ReadOnlyTransaction::run($query->getConnection(), fn () => $query->get(), $registry->maxExecutionMs());
+                return $query->with($eager)->limit($limit + 1)->get();
+            }, $registry->maxExecutionMs());
         } catch (InvalidArgumentException $e) {
             return Response::error($e->getMessage());
         }
@@ -100,7 +103,16 @@ class QueryModel extends EloquentTool
             'direction' => $schema->string()->enum(['asc', 'desc'])->default('asc'),
             'limit' => $schema->integer()->min(1)->description('Maximum rows to return. Capped by the server.')->default(20),
             'with' => $schema->array()->items($schema->string())->description('Relations to include, from describe-model.'),
+            'scopes' => self::scopesSchema($schema),
         ];
+    }
+
+    public static function scopesSchema(JsonSchema $schema): mixed
+    {
+        return $schema->array()->items($schema->object([
+            'name' => $schema->string()->required(),
+            'arguments' => $schema->array()->items($schema->union(['string', 'number', 'boolean']))->description('Arguments for the scope, in order.'),
+        ]))->description("The model's own query scopes to apply, from describe-model. Prefer a scope over rebuilding the same filter with where.");
     }
 
     private function ensureColumn(ExposedModel $model, mixed $column): void
