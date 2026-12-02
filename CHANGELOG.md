@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-02
 
 - `php artisan eloquent-mcp:install` finds your models and writes `config/eloquent-mcp.php` with their safe columns, relations and scopes, leaving out hidden, encrypted and sensitive-looking columns.
 - Models can expose their local query scopes with a `scopes` option. `query-model` and `aggregate-model` accept a `scopes` argument, and `describe-model` lists each scope with its arguments. Both `scopeName()` methods and the `#[Scope]` attribute are supported.
