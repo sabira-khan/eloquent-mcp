@@ -2,6 +2,7 @@
 
 namespace SabiraKhan\EloquentMcp\Tools;
 
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -48,6 +49,17 @@ abstract class EloquentTool extends Tool
                 tenant: $registry->tenant(),
             ));
         }
+    }
+
+    protected function features(): array
+    {
+        $models = ($this->registry ?? Container::getInstance()->make(ModelRegistry::class))->all();
+
+        return [
+            'scopes' => collect($models)->contains(fn ($model) => $model->scopes() !== []),
+            'relations' => collect($models)->contains(fn ($model) => $model->relationNames() !== []),
+            'trashed' => collect($models)->contains(fn ($model) => $model->allowsTrashed()),
+        ];
     }
 
     abstract protected function run(Request $request, ModelRegistry $registry): Response|ResponseFactory;
