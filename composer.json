@@ -1,7 +1,7 @@
 {
     "name": "sabira-khan/eloquent-mcp",
-    "description": "Expose chosen Eloquent models to Claude Code and other MCP clients as a safe, read-only MCP server.",
-    "keywords": ["laravel", "eloquent", "mcp", "model context protocol", "claude", "ai"],
+    "description": "Safe, read-only Eloquent query tools for Laravel AI SDK agents, Claude Code and other MCP clients.",
+    "keywords": ["laravel", "eloquent", "mcp", "model context protocol", "claude", "ai", "agents", "laravel ai"],
     "license": "MIT",
     "type": "library",
     "authors": [
@@ -19,9 +19,13 @@
         "laravel/mcp": "^1.2"
     },
     "require-dev": {
+        "laravel/ai": "^1.6",
         "laravel/pint": "^1.30",
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.0"
+    },
+    "suggest": {
+        "laravel/ai": "Use the tools in Laravel AI SDK agents with EloquentTools::for()->tools() (^1.6)."
     },
     "autoload": {
         "psr-4": {

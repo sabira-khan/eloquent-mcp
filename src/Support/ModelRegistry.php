@@ -2,6 +2,7 @@
 
 namespace SabiraKhan\EloquentMcp\Support;
 
+use Illuminate\Config\Repository as ArrayRepository;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
@@ -10,7 +11,35 @@ class ModelRegistry
 {
     private ?array $models = null;
 
-    public function __construct(private readonly Repository $config) {}
+    private mixed $tenant = null;
+
+    public function __construct(private readonly Repository $config)
+    {
+        $this->tenant = $config->get('eloquent-mcp.tenant');
+    }
+
+    public static function make(array $models, array $settings = []): static
+    {
+        $defaults = require __DIR__.'/../../config/eloquent-mcp.php';
+
+        return new static(new ArrayRepository([
+            'eloquent-mcp' => array_merge($defaults, $settings, ['models' => $models]),
+        ]));
+    }
+
+    public function forTenant(mixed $tenant): static
+    {
+        $registry = clone $this;
+        $registry->tenant = $tenant;
+        $registry->models = null;
+
+        return $registry;
+    }
+
+    public function tenant(): mixed
+    {
+        return $this->tenant;
+    }
 
     public function all(): array
     {
@@ -38,6 +67,7 @@ class ModelRegistry
                 $this->config->get('eloquent-mcp.connection'),
                 max(1, (int) $this->config->get('eloquent-mcp.max_string_length', 1000)),
                 $this->config->get('eloquent-mcp.columns_default', 'deny') === 'allow',
+                $this->tenant,
             );
         }
 

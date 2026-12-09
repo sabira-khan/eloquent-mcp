@@ -18,6 +18,8 @@ return [
 
     'log_channel' => env('ELOQUENT_MCP_LOG_CHANNEL'),
 
+    'tenant' => env('ELOQUENT_MCP_TENANT'),
+
     'models' => [],
 
 ];

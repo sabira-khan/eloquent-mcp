@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - 2026-12-09
+
+- The four tools can be used in Laravel AI SDK agents. `EloquentTools::for($models, $settings)->tools()` returns `Laravel\Ai\Contracts\Tool` instances with their own models and settings, separate from the config file. `->mcpTools()` returns the `laravel/mcp` tools bound the same way. Requires `laravel/ai` 1.6 or later, which is optional.
+- Models take a `tenant` option with the tenant column. Queries on them only read that tenant's rows, and return an error without reading anything when no tenant is set. Set the tenant with `forTenant()` in agents, or `ELOQUENT_MCP_TENANT` for the MCP server.
+- The `ToolCalled` event includes the tenant.
+- The README no longer says global scopes are a safe way to scope tenants. Over stdio there is no logged-in user.
+
 ## 0.3.0 - 2026-12-02
 
 - `query-model` and `aggregate-model` take a `has` argument to keep rows by their related rows, like `whereHas`, with optional filters, scopes and a count, so the agent can answer "customers with an order over 100" or "customers with no orders". `query-model` also takes `with_count` to add a `<relation>_count` to each row, which `order_by` can sort by.

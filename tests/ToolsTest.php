@@ -276,7 +276,7 @@ class ToolsTest extends TestCase
         $this->assertSame(3, $events[0]->rowCount);
         $this->assertFalse($events[0]->errored);
         $this->assertGreaterThanOrEqual(0, $events[0]->durationMs);
-        $this->assertSame(['tool', 'model', 'arguments', 'row_count', 'duration_ms', 'errored'], array_keys($events[0]->toArray()));
+        $this->assertSame(['tool', 'model', 'arguments', 'row_count', 'duration_ms', 'errored', 'tenant'], array_keys($events[0]->toArray()));
         $this->assertStringNotContainsString('120.50', json_encode($events[0]->toArray()));
 
         $this->assertSame('aggregate-model', $events[1]->tool);
