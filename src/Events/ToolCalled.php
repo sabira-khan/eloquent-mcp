@@ -11,6 +11,7 @@ class ToolCalled
         public readonly ?int $rowCount,
         public readonly int $durationMs,
         public readonly bool $errored,
+        public readonly mixed $tenant = null,
     ) {}
 
     public function toArray(): array
@@ -22,6 +23,7 @@ class ToolCalled
             'row_count' => $this->rowCount,
             'duration_ms' => $this->durationMs,
             'errored' => $this->errored,
+            'tenant' => $this->tenant,
         ];
     }
 }

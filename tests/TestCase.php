@@ -58,6 +58,7 @@ abstract class TestCase extends Orchestra
         $schema->create('orders', function (Blueprint $table) {
             $table->id();
             $table->foreignId('customer_id');
+            $table->unsignedBigInteger('team_id')->nullable();
             $table->string('status');
             $table->decimal('total', 10, 2);
             $table->decimal('fee', 13, 3)->nullable();

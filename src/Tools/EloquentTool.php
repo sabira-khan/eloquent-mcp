@@ -12,11 +12,22 @@ use SabiraKhan\EloquentMcp\Events\ToolCalled;
 use SabiraKhan\EloquentMcp\Support\Arguments;
 use SabiraKhan\EloquentMcp\Support\ModelRegistry;
 use SabiraKhan\EloquentMcp\Support\QueryTimedOut;
+use SabiraKhan\EloquentMcp\Support\TenantMissing;
 
 abstract class EloquentTool extends Tool
 {
+    private ?ModelRegistry $registry = null;
+
+    public function usingRegistry(ModelRegistry $registry): static
+    {
+        $this->registry = $registry;
+
+        return $this;
+    }
+
     public function handle(Request $request, ModelRegistry $registry, Dispatcher $events): Response|ResponseFactory
     {
+        $registry = $this->registry ?? $registry;
         $started = hrtime(true);
         $response = null;
 
@@ -24,7 +35,7 @@ abstract class EloquentTool extends Tool
             $error = Arguments::check(JsonSchema::object($this->schema(...))->toArray(), $request->all());
 
             return $response = $error === null ? $this->run($request, $registry) : Response::error($error);
-        } catch (QueryTimedOut $e) {
+        } catch (QueryTimedOut|TenantMissing $e) {
             return $response = Response::error($e->getMessage());
         } finally {
             $events->dispatch(new ToolCalled(
@@ -34,6 +45,7 @@ abstract class EloquentTool extends Tool
                 rowCount: $this->rowCount($response),
                 durationMs: (int) round((hrtime(true) - $started) / 1_000_000),
                 errored: $response === null || $this->isError($response),
+                tenant: $registry->tenant(),
             ));
         }
     }

@@ -27,6 +27,7 @@ class ExposedModel
         private readonly ?string $connection,
         private readonly int $maxStringLength,
         private readonly bool $allowColumnsByDefault = false,
+        private readonly mixed $tenant = null,
     ) {}
 
     public function model(): Model
@@ -42,7 +43,25 @@ class ExposedModel
 
     public function query(): Builder
     {
-        return $this->model()->newQuery();
+        $query = $this->model()->newQuery();
+        $column = $this->tenantColumn();
+
+        if ($column === null) {
+            return $query;
+        }
+
+        if ($this->tenant === null || $this->tenant === '') {
+            throw new TenantMissing($this->key);
+        }
+
+        return $query->where($query->qualifyColumn($column), $this->tenant);
+    }
+
+    public function tenantColumn(): ?string
+    {
+        $column = $this->options['tenant'] ?? null;
+
+        return is_string($column) && $column !== '' ? $column : null;
     }
 
     public function description(): ?string

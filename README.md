@@ -5,14 +5,25 @@
 [![Total Downloads](https://img.shields.io/packagist/dt/sabira-khan/eloquent-mcp.svg)](https://packagist.org/packages/sabira-khan/eloquent-mcp)
 [![License](https://img.shields.io/packagist/l/sabira-khan/eloquent-mcp.svg)](LICENSE.md)
 
-Ask Claude about your app's data through your own Eloquent models, scopes and casts. Read-only, deny by default, and safe enough to point at a read replica.
+Let AI agents answer questions about your app's data through your own Eloquent models, scopes and casts. Read-only, deny by default, and safe enough to point at a read replica.
 
-Eloquent MCP turns selected models into a [Model Context Protocol](https://modelcontextprotocol.io) server built on the official [`laravel/mcp`](https://github.com/laravel/mcp) package. Agents can then answer questions like "how many orders were refunded this week?" or "show me this customer's last five orders" against your real database, without raw SQL and without seeing data you have not exposed.
+Eloquent MCP gives you four query tools you can use two ways: as tools in your own [Laravel AI SDK](https://laravel.com/docs/ai-sdk) agents, scoped to the current tenant, or as a [Model Context Protocol](https://modelcontextprotocol.io) server for Claude Code and other MCP clients, built on the official [`laravel/mcp`](https://github.com/laravel/mcp) package. Agents can then answer questions like "how many orders were refunded this week?" or "show me this customer's last five orders" against your real database, without raw SQL and without seeing data you have not exposed.
 
 ```bash
 composer require sabira-khan/eloquent-mcp
 php artisan eloquent-mcp:install
 claude mcp add eloquent -- php artisan mcp:start eloquent
+```
+
+Or in a Laravel AI SDK agent:
+
+```php
+public function tools(): iterable
+{
+    return EloquentTools::for([
+        Order::class => ['columns' => ['id', 'status', 'total', 'created_at'], 'tenant' => 'team_id', 'scopes' => ['paid']],
+    ])->forTenant($this->user->current_team_id)->tools();
+}
 ```
 
 ## How it compares
@@ -39,7 +50,8 @@ Giving an agent database credentials means it can read every table and run any q
 | Deny columns by default | A model without a `columns` list exposes only its primary key |
 | Hidden stays hidden | `$hidden` attributes are never returned, filtered on or aggregated, even if you list them |
 | Encrypted stays encrypted | Columns with an `encrypted` or `AsEncrypted*` cast are left out unless you list them |
-| Scopes still apply | Queries start from `newQuery()`, so soft deletes and global scopes such as tenancy keep working |
+| Scopes still apply | Queries start from `newQuery()`, so soft deletes and global scopes keep working. For tenancy use the [`tenant` option](#tenancy), which fails closed |
+| Tenant scoped | A model with a `tenant` column only returns that tenant's rows, and returns an error instead of rows when no tenant is set |
 | Your own definitions | Local scopes you list, such as `paid` or `active`, are available to the agent, so it uses your business rules instead of reinventing them |
 | No raw SQL | Every query is built with the query builder, there is no write path, and all tools carry the MCP `readOnlyHint` |
 | Database-enforced reads | Reads run in a transaction that is always rolled back, marked read-only on MySQL, MariaDB and PostgreSQL, with `query_only` on SQLite |
@@ -67,6 +79,48 @@ It prints a table of what it exposed and what it left out. Review the file befor
 To write the config by hand instead, publish the empty one with `php artisan vendor:publish --tag=eloquent-mcp-config`.
 
 Requires PHP 8.2+ and Laravel 12 or 13.
+
+## Laravel AI SDK agents
+
+Requires [`laravel/ai`](https://github.com/laravel/ai) 1.6 or later. `EloquentTools::for()` takes the same model options as the config file and returns tools that implement `Laravel\Ai\Contracts\Tool`, so you can return them from an agent's `tools()` method next to your own:
+
+```php
+use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\HasTools;
+use Laravel\Ai\Promptable;
+use SabiraKhan\EloquentMcp\EloquentTools;
+
+class ShopAssistant implements Agent, HasTools
+{
+    use Promptable;
+
+    public function __construct(private User $user) {}
+
+    public function instructions(): string
+    {
+        return 'Answer questions about this team\'s orders and customers. Use the paid scope for revenue.';
+    }
+
+    public function tools(): iterable
+    {
+        return EloquentTools::for([
+            Customer::class => ['columns' => ['id', 'name', 'created_at'], 'tenant' => 'team_id', 'relations' => ['orders']],
+            Order::class => ['columns' => ['id', 'customer_id', 'status', 'total', 'created_at'], 'tenant' => 'team_id', 'scopes' => ['paid']],
+        ], ['max_rows' => 25])->forTenant($this->user->current_team_id)->tools();
+    }
+}
+```
+
+```php
+(new ShopAssistant($user))->prompt('Which customers spent the most this month?');
+```
+
+- The tools are named `list_models`, `describe_model`, `query_model` and `aggregate_model`.
+- Each toolkit has its own models and settings (`max_rows`, `columns_default`, `max_execution_ms`, `connection`), so different agents can see different data. `EloquentTools::fromConfig()` uses the config file instead.
+- The tenant comes from your code, never from the prompt, so the agent cannot ask for another tenant's rows.
+- Results come back to the model as JSON, and errors as text starting with `Error:`, so the agent can correct its call.
+- The `ToolCalled` audit event fires for these calls too, with the tenant.
+- If you need the raw `laravel/mcp` tools, `->mcpTools()` returns them bound to the same models and tenant.
 
 ## Configuration
 
@@ -143,9 +197,26 @@ Both `scopeName()` methods and the `#[Scope]` attribute work. Only the scopes yo
 
 Point `connection` at a database user that only has `SELECT` rights. See [Limits](#limits).
 
+### Tenancy
+
+Add a `tenant` option with the tenant column to every model that belongs to a tenant:
+
+```php
+App\Models\Order::class => [
+    'columns' => ['id', 'status', 'total'],
+    'tenant' => 'team_id',
+],
+```
+
+Every query on that model then gets `where team_id = <tenant>`. If no tenant is set, or it is an empty string, the tool returns an error and reads nothing. Models without a `tenant` option are not scoped, so leave out shared data the agent should not read.
+
+In an agent, set the tenant with `EloquentTools::for(...)->forTenant($teamId)`. For the MCP server, set `ELOQUENT_MCP_TENANT` (or the `tenant` config key) to serve one tenant's data.
+
+Do not rely on a global scope that reads the logged-in user for tenancy. Over stdio there is no logged-in user, and depending on how the scope is written it can read nothing or every tenant's rows. Relations loaded with `with` and filters with `has` follow foreign keys from the tenant's own rows, but they are not scoped by the `tenant` option themselves.
+
 ## Audit trail
 
-Every tool call dispatches a `SabiraKhan\EloquentMcp\Events\ToolCalled` event with the tool name, model, arguments, number of rows or groups returned, duration in milliseconds and whether the call errored. Row data is never included, but arguments can contain filter values such as an email address. Listen for the event to store calls wherever you keep audit records, or set `log_channel` to write one log line per call:
+Every tool call dispatches a `SabiraKhan\EloquentMcp\Events\ToolCalled` event with the tool name, model, arguments, number of rows or groups returned, duration in milliseconds, whether the call errored and the tenant. Row data is never included, but arguments can contain filter values such as an email address. Listen for the event to store calls wherever you keep audit records, or set `log_channel` to write one log line per call:
 
 ```php
 'log_channel' => env('ELOQUENT_MCP_LOG_CHANNEL', 'daily'),
@@ -155,7 +226,7 @@ Every tool call dispatches a `SabiraKhan\EloquentMcp\Events\ToolCalled` event wi
 
 Be clear about what this package does not do:
 
-- **No user identity or policy checks.** The server runs over stdio, so it does not know which person is asking. Laravel policies and gates are not applied, and anyone who can start the server can read everything you expose. Only expose data that every user of the MCP client may see.
+- **No policy checks.** Laravel policies and gates are not applied. In an agent, scope the tools with `forTenant()` and pass only the models that user may read. The MCP server runs over stdio, so it does not know which person is asking, and anyone who can start it can read everything you expose.
 - **Read-only needs a `SELECT`-only database user.** The read-only transaction makes the database reject writes, but for a hard guarantee point `connection` at a database user that only has `SELECT` rights.
 - **No row-level rules beyond scopes.** Global scopes apply, but there is no per-row authorization.
 - **Arguments in the audit trail can contain personal data**, such as an email address used as a filter.

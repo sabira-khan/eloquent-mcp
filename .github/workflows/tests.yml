@@ -31,6 +31,9 @@ jobs:
 
       - run: composer require "illuminate/database:${{ matrix.laravel }}" "illuminate/support:${{ matrix.laravel }}" --no-update --no-interaction
 
+      - if: matrix.php == '8.2'
+        run: composer remove --dev laravel/ai --no-update --no-interaction
+
       - run: composer update --prefer-dist --no-interaction --no-progress -W
 
       - run: vendor/bin/pint --test
