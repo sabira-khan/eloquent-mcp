@@ -11,9 +11,9 @@ use Laravel\Mcp\Server\McpServiceProvider;
 use SabiraKhan\EloquentMcp\Agents\AgentTool;
 use SabiraKhan\EloquentMcp\EloquentMcpServiceProvider;
 use SabiraKhan\EloquentMcp\EloquentTools;
+use SabiraKhan\EloquentMcp\Tests\Agents\ShopAgent;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Customer;
 use SabiraKhan\EloquentMcp\Tests\Fixtures\Order;
-use SabiraKhan\EloquentMcp\Tests\Fixtures\ShopAgent;
 
 class AgentToolTest extends TestCase
 {

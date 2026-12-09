@@ -1,6 +1,6 @@
 <?php
 
-namespace SabiraKhan\EloquentMcp\Tests\Fixtures;
+namespace SabiraKhan\EloquentMcp\Tests\Agents;
 
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasTools;
