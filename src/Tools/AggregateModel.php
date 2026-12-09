@@ -64,7 +64,7 @@ class AggregateModel extends EloquentTool
 
         try {
             $result = ReadOnlyTransaction::run($model->query()->getConnection(), function () use ($request, $registry, $model, $function, $column, $groupBy, $period) {
-                $query = Filters::apply($model->query(), $model, $request->get('where') ?: []);
+                $query = Filters::apply($model->withTrashed($model->query(), $request->get('trashed')), $model, $request->get('where') ?: []);
                 $query = Scopes::apply($query, $model, $request->get('scopes') ?: []);
                 $query = Relations::filter($query, $model, $registry, $request->get('has') ?: []);
 
@@ -133,16 +133,19 @@ class AggregateModel extends EloquentTool
 
     public function schema(JsonSchema $schema): array
     {
-        return [
+        $features = $this->features();
+
+        return array_filter([
             'model' => $schema->string()->description('Model name from list-models.')->required(),
             'function' => $schema->string()->enum(self::FUNCTIONS)->default('count'),
-            'column' => $schema->string()->description('Column to aggregate. Optional for count.'),
-            'group_by' => $schema->string()->description('Column to group results by.'),
-            'period' => $schema->string()->enum(DatePeriod::PERIODS)->description('Group a date group_by column by calendar day, week, month or year. Weeks are labelled with the Monday they start on. The most recent periods are returned, oldest first.'),
-            'where' => QueryModel::whereSchema($schema)->description('Filters joined with AND, same format as query-model.'),
-            'scopes' => QueryModel::scopesSchema($schema),
-            'has' => QueryModel::hasSchema($schema),
-        ];
+            'column' => $schema->string()->description('Optional for count.'),
+            'group_by' => $schema->string(),
+            'period' => $schema->string()->enum(DatePeriod::PERIODS)->description('Group a date group_by column by calendar period, oldest first. Weeks start on Monday.'),
+            'where' => QueryModel::whereSchema($schema)->description('Filters joined with AND, as in query-model.'),
+            'scopes' => $features['scopes'] ? QueryModel::scopesSchema($schema) : null,
+            'has' => $features['relations'] ? QueryModel::hasSchema($schema) : null,
+            'trashed' => $features['trashed'] ? QueryModel::trashedSchema($schema) : null,
+        ]);
     }
 
     private function number(mixed $value, ?int $scale = null): int|float|string|null

@@ -197,6 +197,19 @@ Both `scopeName()` methods and the `#[Scope]` attribute work. Only the scopes yo
 
 Point `connection` at a database user that only has `SELECT` rights. See [Limits](#limits).
 
+### Deleted rows
+
+Soft-deleted rows are hidden, as they are in your app. To let the agent answer questions like "how many products were discontinued?", allow it per model:
+
+```php
+App\Models\Product::class => [
+    'columns' => ['id', 'name', 'price', 'deleted_at'],
+    'trashed' => true,
+],
+```
+
+`query-model` and `aggregate-model` then accept `trashed: "with"` to include deleted rows or `trashed: "only"` to read only them. Without it, or on other models, deleted rows stay hidden. The model must use `SoftDeletes`.
+
 ### Tenancy
 
 Add a `tenant` option with the tenant column to every model that belongs to a tenant:
@@ -254,6 +267,8 @@ php artisan mcp:inspector eloquent
 ```
 
 ## Tools
+
+The tool schemas only include the arguments your models can use. `scopes` appears when a model lists scopes, `has`, `with_count` and `with` when a model lists relations, and `trashed` when a model allows deleted rows. Every call sends these schemas to the model, so a smaller config costs fewer tokens.
 
 | Tool | What it does |
 |---|---|

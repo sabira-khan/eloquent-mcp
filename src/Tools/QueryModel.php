@@ -44,7 +44,7 @@ class QueryModel extends EloquentTool
             }
 
             $rows = ReadOnlyTransaction::run($model->query()->getConnection(), function () use ($request, $registry, $model, $relations, $limit, &$relatedModels, &$counts) {
-                $query = Filters::apply($model->query(), $model, $request->get('where') ?: []);
+                $query = Filters::apply($model->withTrashed($model->query(), $request->get('trashed')), $model, $request->get('where') ?: []);
                 $query = Scopes::apply($query, $model, $request->get('scopes') ?: []);
                 $query = Relations::filter($query, $model, $registry, $request->get('has') ?: []);
                 $counts = Relations::counts($query, $model, $registry, $request->get('with_count') ?: []);
@@ -99,31 +99,34 @@ class QueryModel extends EloquentTool
 
     public function schema(JsonSchema $schema): array
     {
-        return [
+        $features = $this->features();
+
+        return array_filter([
             'model' => $schema->string()->description('Model name from list-models.')->required(),
             'columns' => $schema->array()->items($schema->string())->description('Columns to return. Defaults to every readable column.'),
             'where' => self::whereSchema($schema)->description('Filters joined with AND. Use "in" and "not_in" with values, "like" with % wildcards.'),
-            'has' => self::hasSchema($schema),
-            'with_count' => $schema->array()->items($schema->object([
+            'scopes' => $features['scopes'] ? self::scopesSchema($schema) : null,
+            'has' => $features['relations'] ? self::hasSchema($schema) : null,
+            'with_count' => $features['relations'] ? $schema->array()->items($schema->object([
                 'relation' => $schema->string()->required(),
-                'where' => self::whereSchema($schema)->description('Only count related rows that match these filters.'),
-                'scopes' => self::scopesSchema($schema)->description('Only count related rows that match these scopes of the related model.'),
-            ]))->description('Add a count of related rows to each row, returned as <relation>_count. You can order_by that name.'),
-            'order_by' => $schema->string()->description('Column to sort by, or a <relation>_count from with_count.'),
+                'where' => self::whereSchema($schema, false),
+                'scopes' => self::scopesSchema($schema, false),
+            ]))->description('Add <relation>_count to each row, counting related rows that match the optional where and scopes. You can order_by it.') : null,
+            'order_by' => $schema->string()->description('Column, or a <relation>_count from with_count.'),
             'direction' => $schema->string()->enum(['asc', 'desc'])->default('asc'),
-            'limit' => $schema->integer()->min(1)->description('Maximum rows to return. Capped by the server.')->default(20),
-            'with' => $schema->array()->items($schema->string())->description('Relations to include, from describe-model.'),
-            'scopes' => self::scopesSchema($schema),
-        ];
+            'limit' => $schema->integer()->min(1)->description('Capped by the server.')->default(20),
+            'with' => $features['relations'] ? $schema->array()->items($schema->string())->description('Relations to include, from describe-model.') : null,
+            'trashed' => $features['trashed'] ? self::trashedSchema($schema) : null,
+        ]);
     }
 
-    public static function whereSchema(JsonSchema $schema): mixed
+    public static function whereSchema(JsonSchema $schema, bool $describe = true): mixed
     {
         return $schema->array()->items($schema->object([
             'column' => $schema->string()->required(),
             'operator' => $schema->string()->enum(Filters::OPERATORS)->default('='),
-            'value' => $schema->union(['string', 'number', 'boolean'])->description('Value for comparison operators.'),
-            'values' => $schema->array()->description('Values for the in and not_in operators.'),
+            'value' => $describe ? $schema->union(['string', 'number', 'boolean'])->description('For comparison operators.') : $schema->union(['string', 'number', 'boolean']),
+            'values' => $describe ? $schema->array()->description('For in and not_in.') : $schema->array(),
         ]));
     }
 
@@ -131,19 +134,26 @@ class QueryModel extends EloquentTool
     {
         return $schema->array()->items($schema->object([
             'relation' => $schema->string()->required(),
-            'where' => self::whereSchema($schema)->description('Only count related rows that match these filters, on the related model\'s columns.'),
-            'scopes' => self::scopesSchema($schema)->description('Only count related rows that match these scopes of the related model.'),
+            'where' => self::whereSchema($schema, false),
+            'scopes' => self::scopesSchema($schema, false),
             'operator' => $schema->string()->enum(Relations::OPERATORS)->default('>='),
             'count' => $schema->integer()->min(0)->default(1),
-        ]))->description('Keep rows by how many related rows they have, such as customers with an order over 100. Defaults to at least one. Use operator "<" with count 1 for rows with none.');
+        ]))->description('Keep rows by how many related rows match the optional where and scopes, such as customers with an order over 100. Defaults to at least one. Use operator "<" with count 1 for rows with none.');
     }
 
-    public static function scopesSchema(JsonSchema $schema): mixed
+    public static function scopesSchema(JsonSchema $schema, bool $describe = true): mixed
     {
-        return $schema->array()->items($schema->object([
+        $scopes = $schema->array()->items($schema->object([
             'name' => $schema->string()->required(),
-            'arguments' => $schema->array()->items($schema->union(['string', 'number', 'boolean']))->description('Arguments for the scope, in order.'),
-        ]))->description("The model's own query scopes to apply, from describe-model. Prefer a scope over rebuilding the same filter with where.");
+            'arguments' => $schema->array()->items($schema->union(['string', 'number', 'boolean'])),
+        ]));
+
+        return $describe ? $scopes->description("The model's own query scopes, from describe-model, with arguments in order. Prefer a scope over rebuilding it with where.") : $scopes;
+    }
+
+    public static function trashedSchema(JsonSchema $schema): mixed
+    {
+        return $schema->string()->enum(['with', 'only'])->description('Include soft-deleted rows ("with") or read only them ("only"). Only for models that allow it.');
     }
 
     private function ensureColumn(ExposedModel $model, mixed $column): void

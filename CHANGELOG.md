@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 - 2026-12-09
+
+- Models can allow soft-deleted rows with `'trashed' => true`. `query-model` and `aggregate-model` then take `trashed: "with"` or `"only"`, and `describe-model` says so. Deleted rows stay hidden by default and on other models.
+- Smaller tool schemas: `scopes`, `has`, `with_count`, `with` and `trashed` are only listed when an exposed model can use them, and filters nested inside `has` and `with_count` no longer repeat their descriptions. The schemas are sent with every model request, so this cuts tokens on each call.
+
 ## 0.4.0 - 2026-12-09
 
 - The four tools can be used in Laravel AI SDK agents. `EloquentTools::for($models, $settings)->tools()` returns `Laravel\Ai\Contracts\Tool` instances with their own models and settings, separate from the config file. `->mcpTools()` returns the `laravel/mcp` tools bound the same way. Requires `laravel/ai` 1.6 or later, which is optional.

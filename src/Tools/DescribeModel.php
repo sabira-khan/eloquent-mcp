@@ -61,6 +61,7 @@ class DescribeModel extends EloquentTool
                     'required' => $parameter['required'],
                 ], fn ($value) => $value !== null), $scope['parameters']),
             ], fn ($value) => $value !== null), array_keys($model->scopes()), $model->scopes()),
+            'deleted_rows' => $model->allowsTrashed() ? 'Soft-deleted rows are hidden unless you pass trashed: "with" or "only".' : null,
         ], fn ($value) => $value !== null));
     }
 

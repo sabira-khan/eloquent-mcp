@@ -7,9 +7,11 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionParameter;
@@ -55,6 +57,28 @@ class ExposedModel
         }
 
         return $query->where($query->qualifyColumn($column), $this->tenant);
+    }
+
+    public function allowsTrashed(): bool
+    {
+        return ($this->options['trashed'] ?? false) === true && in_array(SoftDeletes::class, class_uses_recursive($this->class), true);
+    }
+
+    public function withTrashed(Builder $query, mixed $mode): Builder
+    {
+        if ($mode === null || $mode === '') {
+            return $query;
+        }
+
+        if (! $this->allowsTrashed()) {
+            throw new InvalidArgumentException("{$this->key} does not expose deleted rows.");
+        }
+
+        return match ($mode) {
+            'with' => $query->withTrashed(),
+            'only' => $query->onlyTrashed(),
+            default => throw new InvalidArgumentException('trashed must be "with" or "only".'),
+        };
     }
 
     public function tenantColumn(): ?string
