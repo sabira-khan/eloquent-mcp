@@ -266,6 +266,36 @@ Any MCP client that supports stdio servers (Cursor, VS Code, Windsurf) can use t
 php artisan mcp:inspector eloquent
 ```
 
+### Over HTTP, for n8n and other remote clients
+
+Clients that cannot start a local process, such as [n8n](https://n8n.io), need the server on an HTTP route. The package does not add one for you, because a public route needs your own authentication. Register it in `routes/ai.php` behind a middleware, for example a bearer token:
+
+```php
+use App\Http\Middleware\EnsureMcpToken;
+use Laravel\Mcp\Facades\Mcp;
+use SabiraKhan\EloquentMcp\EloquentServer;
+
+Mcp::web('/mcp/eloquent', EloquentServer::class)->middleware(EnsureMcpToken::class);
+```
+
+```php
+class EnsureMcpToken
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        $token = (string) config('services.eloquent_mcp.token');
+
+        abort_if($token === '' || ! hash_equals($token, (string) $request->bearerToken()), 401);
+
+        return $next($request);
+    }
+}
+```
+
+`examples/n8n/ask-the-shop.json` is an n8n workflow that uses it. An AI Agent node with Claude and the MCP Client Tool (HTTP Streamable, Bearer auth) answers questions posted to a webhook, and a second agent emails a summary of yesterday's orders every morning. Set `ELOQUENT_MCP_URL`, `SUMMARY_FROM_EMAIL` and `SUMMARY_TO_EMAIL` on the n8n instance, then add the Anthropic, bearer token, webhook header and SMTP credentials in n8n before you publish it.
+
+Tested on n8n 3.5.6 against the [orm-mcp-bench](https://github.com/sabira-khan/orm-mcp-bench) sample shop: asked how many paid orders there were in November and their revenue, the agent used the `paid` scope and returned 192 orders and 38,671.237, the same as a direct SQL query.
+
 ## Tools
 
 The tool schemas only include the arguments your models can use. `scopes` appears when a model lists scopes, `has`, `with_count` and `with` when a model lists relations, and `trashed` when a model allows deleted rows. Every call sends these schemas to the model, so a smaller config costs fewer tokens.
